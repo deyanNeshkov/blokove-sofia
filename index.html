@@ -361,7 +361,7 @@ let LAST_ROWS = null;
     const g = "https://www.google.com/maps/dir/?api=1&destination=".concat(target.lat, ",").concat(target.lon, "&travelmode=driving");
     const w = "https://waze.com/ul?ll=".concat(target.lat, ",").concat(target.lon, "&navigate=yes");
     const entHtml = ents.length ? '<div class="ents">'.concat(ents.map((e, i) => '<button class="ent'.concat(target.label === "вход " + e.label ? " on" : "", '" data-i="').concat(i, '">вх. ').concat(esc(e.label), "</button>")).join(""), "</div>") : entWanted ? '<div class="tgt">Вход '.concat(esc(entWanted.toUpperCase()), " не е отбелязан на картата – води до сградата.</div>") : "";
-    $("sel").innerHTML = '<div class="card"><h2>'.concat(b.kind === "addr" ? esc(b.title) : esc(b.p) + ", бл. " + esc(b.n), '</h2><div class="sub">').concat(b.kind === "addr" ? (b.approx ? '<span class="warn">Няма № ' + esc(b.approx) + " в регистъра – това е най-близкият номер.</span> " : "") + esc(b.sub || "") + (b.sub ? " · " : "") + "регистър на СО" : (b.lv ? b.lv + " етажа · " : "") + (b.src === "osm" ? "OpenStreetMap" : b.src === "fix" ? "позиция коригирана ръчно" : b.src === "reg" ? "регистър на СО" : "добавен ръчно") + (b.regEnts ? " · входове от регистъра на СО" : ""), "</div>").concat(entHtml, '\n  <div class="nav"><a class="g" href="').concat(g, '" target="_blank" rel="noopener">Google Maps</a><a class="w" href="').concat(w, '" target="_blank" rel="noopener">Waze</a></div>\n  <div class="tgt">Навигация до ').concat(esc(target.label), " · ").concat(target.lat.toFixed(5), ", ").concat(target.lon.toFixed(5), '</div>\n  <div class="row2"><button class="btn" id="cpy">Копирай координати</button><button class="btn" id="fix"' + (b.kind === "addr" ? " hidden" : "") + ">").concat(fixMode ? "Цъкни на картата…" : "Грешно място? Премести", '</button></div><div id="hydBox"></div></div>');
+    $("sel").innerHTML = '<div class="card"><h2>'.concat(b.kind === "addr" ? esc(b.title) : esc(b.p) + ", бл. " + esc(b.n), '</h2><div class="sub">').concat(b.kind === "addr" ? (b.approx ? '<span class="warn">Няма № ' + esc(b.approx) + " в регистъра – показан е най-близкият № " + esc(b.n) + (b.gap > 10 ? ", който може да е далеч от търсения адрес" : "") + '.</span> <a class="gfb" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent((b.gq || "") + ", София") + '" target="_blank" rel="noopener">Търси точния адрес в Google Maps</a><br>' : "") + esc(b.sub || "") + (b.sub ? " · " : "") + "регистър на СО" : (b.lv ? b.lv + " етажа · " : "") + (b.src === "osm" ? "OpenStreetMap" : b.src === "fix" ? "позиция коригирана ръчно" : b.src === "reg" ? "регистър на СО" : "добавен ръчно") + (b.regEnts ? " · входове от регистъра на СО" : ""), "</div>").concat(entHtml, '\n  <div class="nav"><a class="g" href="').concat(g, '" target="_blank" rel="noopener">Google Maps</a><a class="w" href="').concat(w, '" target="_blank" rel="noopener">Waze</a></div>\n  <div class="tgt">Навигация до ').concat(esc(target.label), " · ").concat(target.lat.toFixed(5), ", ").concat(target.lon.toFixed(5), '</div>\n  <div class="row2"><button class="btn" id="cpy">Копирай координати</button><button class="btn" id="fix"' + (b.kind === "addr" ? " hidden" : "") + ">").concat(fixMode ? "Цъкни на картата…" : "Грешно място? Премести", '</button></div><div id="hydBox"></div></div>');
     $("sel").querySelectorAll(".ent").forEach((x) => x.onclick = () => pickEnt2(ents[+x.dataset.i]));
     renderHydBox();
     $("cpy").onclick = async () => {
@@ -394,7 +394,7 @@ let LAST_ROWS = null;
     const far = bItems.length && bItems[0].far;
     const wantsBlock = /(^|\s)(бл\.?|блок)\s*\d/i.test(v) || /(^|\s)(ж\.?\s*к\.?|жк)(\s|$)/i.test(low(v));
     const wantsStreet = ar.q && !!ar.q.typ;
-    if (aItems.length && far && !wantsBlock) bItems = [];
+    if ((aItems.length || wantsStreet) && far && !wantsBlock) bItems = [];
     if (wantsBlock && bItems.length && !far) aItems = [];
     const streetsFirst = wantsStreet || (!bItems.length) || (!!far && !wantsBlock);
     const groups = streetsFirst ? [["Адреси", aItems], ["Блокове", bItems]] : [["Блокове", bItems], ["Адреси", aItems]];
@@ -731,10 +731,12 @@ let LAST_ROWS = null;
     return String(s).replace(/(^|\s)(VIII|VII|VI|IV|V|III|II|I)(\s+част)?(?=\s|,|$)/g, (m, a, r) => a + ROM[r.toLowerCase()]);
   }
   const STREET_PREFIX = /^(ул|улица|бул|булевард|пл|площад|алея|път|пр|кв|жк|ж|к)$/;
+  const ABBR = { свети: "св", света: "св", светa: "св", генерал: "ген", академик: "акад", професор: "проф", доктор: "др", "д-р": "др", княз: "кн", митрополит: "митр", капитан: "кап", полковник: "полк", поручик: "пор", инженер: "инж", архитект: "арх", братя: "бр" };
+  const canonW = (w) => ABBR[w] || w;
   function streetWords(s) {
     const w = low(s).replace(/[.,"„“'()№]/g, " ").split(/\s+/).filter(Boolean);
     while (w.length > 1 && STREET_PREFIX.test(w[0])) w.shift();
-    return w;
+    return w.map(canonW);
   }
   const avg = (a, k) => a.reduce((s, x) => s + x[k], 0) / a.length;
   function uniqEnts(pts) {
@@ -800,7 +802,7 @@ let LAST_ROWS = null;
     for (let i = toks.length - 1; i >= 0; i--) {
       if (/^\d+[а-я]?$/.test(toks[i])) { num = toks[i]; toks.splice(i, 1); if (toks[i] && /^[а-я]$/.test(toks[i]) && !/[а-я]$/.test(num)) { num += toks[i]; toks.splice(i, 1); } break; }
     }
-    const words = toks.filter((w) => !/^(ул|улица|бул|булевард|пл|площад|бл|блок|жк|кв)$/.test(w));
+    const words = toks.filter((w) => !/^(ул|улица|бул|булевард|пл|площад|бл|блок|жк|кв)$/.test(w)).map(canonW);
     return { words, num: num ? cleanNum2(num) : "", ent, typ };
   }
   function matchStreets(words, typ) {
@@ -849,7 +851,7 @@ let LAST_ROWS = null;
           const d = Math.abs(v - want) + (v % 2 !== want % 2 ? 1e4 : 0);
           if (d < bd) { bd = d; best = N; }
         }
-        if (best) items.push({ b: addrPseudo(E, best, q.num), s: sc, approx: q.num });
+        if (best) { const pb = addrPseudo(E, best, q.num); pb.gap = Math.abs(numVal(best.nk) - want); pb.gq = raw; items.push({ b: pb, s: sc, approx: q.num }); }
       }
     } else {
       const E = top[0].E;
