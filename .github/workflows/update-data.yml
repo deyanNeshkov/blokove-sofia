@@ -19,14 +19,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: node scripts/update-data.mjs
+      - name: Блокове от OpenStreetMap
+        run: node scripts/update-data.mjs
+        continue-on-error: true
+      - name: Адресен регистър на Столична община
+        run: node scripts/update-addresses.mjs
+        continue-on-error: true
       - name: Commit, ако има промени
         run: |
-          if [ -n "$(git status --porcelain data.json)" ]; then
+          if [ -n "$(git status --porcelain data.json addresses.json)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add data.json
-            git commit -m "Обновени данни за блоковете"
+            git add data.json addresses.json
+            git commit -m "Обновени данни (блокове/адреси)"
             git push
           else
             echo "Няма промени"
