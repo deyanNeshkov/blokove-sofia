@@ -64,6 +64,15 @@ textarea{font-size:12px;height:110px;font-family:ui-monospace,Menlo,monospace}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:9999;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
 .addmode #map{cursor:crosshair}
+.hh{font-size:13px;color:var(--muted);font-weight:600;margin:12px 0 4px}
+.hyd{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:1px solid var(--line);background:#faf8f6;border-radius:8px;padding:8px 10px;margin-top:4px;min-height:42px;font-size:14px}
+.hyd b{min-width:52px}.hyd span:last-child{color:var(--muted)}
+.hyd.on{border-color:var(--ink);background:#fff3f1}
+.hdot{width:12px;height:12px;border-radius:50%;flex:none;border:2px solid #fff;box-shadow:0 0 0 1px #bbb}
+.hpop{font:14px/1.4 system-ui,sans-serif}.hsm{color:#777;font-size:12px}
+.hnav{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.hnav a{display:flex;align-items:center;justify-content:center;min-height:36px;border-radius:8px;font-weight:700;text-decoration:none}
+.hnav a.g{background:#1a73e8;color:#fff}.hnav a.w{background:#33ccff;color:#06283d}
+.htip{font:700 12px system-ui,sans-serif;padding:1px 5px}
 .foot{font-size:11px;color:var(--muted);margin-top:18px}
 </style>
 </head>
@@ -76,6 +85,7 @@ textarea{font-size:12px;height:110px;font-family:ui-monospace,Menlo,monospace}
 <main>
 <aside>
   <div class="status" id="st">Зареждане…</div>
+  <div class="status" id="hst"></div>
   <div id="sel"></div>
   <div id="resWrap"><h3 id="resH" hidden></h3><ul id="res"></ul></div>
   <div id="helpBox" class="help">
@@ -89,7 +99,7 @@ textarea{font-size:12px;height:110px;font-family:ui-monospace,Menlo,monospace}
     <button class="btn" id="expBtn">Сподели корекциите</button>
   </div>
   <div id="formBox"></div>
-  <div class="foot">Данни за сградите: © сътрудници на OpenStreetMap (ODbL). Подложка: © Esri. Корекциите се пазят само на това устройство, докато не ги споделиш.</div>
+  <div class="foot">Данни за сградите: © сътрудници на OpenStreetMap (ODbL). Хидранти: регистър от 20.10.2025 (син – подземен, червен – надземен, сив – неработещ). Подложка: © Esri. Корекциите се пазят само на това устройство, докато не ги споделиш.</div>
 </aside>
 <div id="map"></div>
 </main>
@@ -339,8 +349,9 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const g = "https://www.google.com/maps/dir/?api=1&destination=".concat(target.lat, ",").concat(target.lon, "&travelmode=driving");
     const w = "https://waze.com/ul?ll=".concat(target.lat, ",").concat(target.lon, "&navigate=yes");
     const entHtml = ents.length ? '<div class="ents">'.concat(ents.map((e, i) => '<button class="ent'.concat(target.label === "вход " + e.label ? " on" : "", '" data-i="').concat(i, '">вх. ').concat(esc(e.label), "</button>")).join(""), "</div>") : entWanted ? '<div class="tgt">Вход '.concat(esc(entWanted.toUpperCase()), " не е отбелязан на картата – води до сградата.</div>") : "";
-    $("sel").innerHTML = '<div class="card"><h2>'.concat(esc(b.p), ", бл. ").concat(esc(b.n), '</h2><div class="sub">').concat(b.lv ? b.lv + " етажа · " : "").concat(b.src === "osm" ? "OpenStreetMap" : b.src === "fix" ? "позиция коригирана ръчно" : "добавен ръчно", "</div>").concat(entHtml, '\n  <div class="nav"><a class="g" href="').concat(g, '" target="_blank" rel="noopener">Google Maps</a><a class="w" href="').concat(w, '" target="_blank" rel="noopener">Waze</a></div>\n  <div class="tgt">Навигация до ').concat(esc(target.label), " · ").concat(target.lat.toFixed(5), ", ").concat(target.lon.toFixed(5), '</div>\n  <div class="row2"><button class="btn" id="cpy">Копирай координати</button><button class="btn" id="fix">').concat(fixMode ? "Цъкни на картата…" : "Грешно място? Премести", "</button></div></div>");
+    $("sel").innerHTML = '<div class="card"><h2>'.concat(esc(b.p), ", бл. ").concat(esc(b.n), '</h2><div class="sub">').concat(b.lv ? b.lv + " етажа · " : "").concat(b.src === "osm" ? "OpenStreetMap" : b.src === "fix" ? "позиция коригирана ръчно" : "добавен ръчно", "</div>").concat(entHtml, '\n  <div class="nav"><a class="g" href="').concat(g, '" target="_blank" rel="noopener">Google Maps</a><a class="w" href="').concat(w, '" target="_blank" rel="noopener">Waze</a></div>\n  <div class="tgt">Навигация до ').concat(esc(target.label), " · ").concat(target.lat.toFixed(5), ", ").concat(target.lon.toFixed(5), '</div>\n  <div class="row2"><button class="btn" id="cpy">Копирай координати</button><button class="btn" id="fix">').concat(fixMode ? "Цъкни на картата…" : "Грешно място? Премести", '</button></div><div id="hydBox"></div></div>');
     $("sel").querySelectorAll(".ent").forEach((x) => x.onclick = () => pickEnt2(ents[+x.dataset.i]));
+    renderHydBox();
     $("cpy").onclick = async () => {
       try {
         await navigator.clipboard.writeText("".concat(target.lat.toFixed(6), ", ").concat(target.lon.toFixed(6)));
@@ -535,7 +546,6 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   } catch (e) {
   }
   BASES[baseName].addTo(map);
-  L.control.layers(BASES, null, { position: "topright", collapsed: matchMedia("(max-width:760px)").matches }).addTo(map);
   map.on("baselayerchange", (e) => {
     try {
       localStorage.setItem("blokove_base", e.name);
@@ -673,6 +683,101 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     };
     $("exx").onclick = () => $("formBox").innerHTML = "";
   };
+  /* ---------- хидранти ---------- */
+  const HYD_KEY = "blokove_hyd_v1";
+  const HKIND = ["подземен", "надземен"], HOWN = ["ВиК", "частен", "друг"];
+  const HCOL = ["#1565c0", "#d81b12"];
+  let HYD = [], HSRC = [], HDATE = "", hydOn = true;
+  try { hydOn = localStorage.getItem("blokove_hyd_on") !== "0"; } catch (e) {}
+  const hydCanvas = L.canvas({ padding: 0.3 });
+  const hydLayer = L.layerGroup();
+  const hydNear = L.layerGroup().addTo(map);
+  function hydSet(j) {
+    HSRC = j.src || []; HDATE = j.date || "";
+    HYD = j.rows.map((r) => ({ lat: r[0], lon: r[1], k: r[2], n: String(r[3]), op: r[4], own: r[5], s: r[6] }));
+    $("hst").innerHTML = "<b>" + HYD.length + "</b> хидранта" + (HDATE ? " · регистър от " + esc(HDATE) : "");
+    drawHyd(); if (cur) renderSel2();
+  }
+  async function loadHyd() {
+    const c = store.get(HYD_KEY);
+    if (c && c.rows) hydSet(c);
+    try {
+      const r = await withTimeout(fetch("hydrants.json?v=" + Date.now()), 3e4, "hydrants.json");
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const j = JSON.parse(await withTimeout(r.text(), 3e4, "hydrants.json"));
+      if (!j || !Array.isArray(j.rows) || !j.rows.length) throw new Error("празен файл");
+      if (!c || c.date !== j.date || !c.rows || c.rows.length !== j.rows.length) { store.set(HYD_KEY, { date: j.date, src: j.src, rows: j.rows }); hydSet(j); }
+    } catch (e) {
+      if (!HYD.length) $("hst").innerHTML = '<span class="warn">Хидрантите не се заредиха (' + esc(e && e.message || e) + ").</span>";
+    }
+  }
+  function hDist(a, lat, lon) {
+    const k = Math.cos(lat * Math.PI / 180);
+    return Math.sqrt(Math.pow(a.lat - lat, 2) + Math.pow((a.lon - lon) * k, 2)) * 111320;
+  }
+  function hydNearest(lat, lon, n, maxM) {
+    const out = [];
+    const dLat = maxM / 111320, dLon = dLat / Math.cos(lat * Math.PI / 180);
+    for (const h of HYD) {
+      if (Math.abs(h.lat - lat) > dLat || Math.abs(h.lon - lon) > dLon) continue;
+      const d = hDist(h, lat, lon);
+      if (d <= maxM) out.push({ h, d });
+    }
+    out.sort((a, b) => a.d - b.d);
+    return out.slice(0, n);
+  }
+  function hydPopup(h) {
+    const g = "https://www.google.com/maps/dir/?api=1&destination=" + h.lat + "," + h.lon + "&travelmode=driving";
+    const w = "https://waze.com/ul?ll=" + h.lat + "," + h.lon + "&navigate=yes";
+    return '<div class="hpop"><b>Хидрант FH-' + esc(h.n) + "</b><br>" + HKIND[h.k] + " · " + HOWN[h.own] + (h.op ? "" : ' · <span class="warn">неработещ</span>') +
+      '<br><span class="hsm">Координати: ' + esc(HSRC[h.s] || "") + "</span>" +
+      '<div class="hnav"><a class="g" href="' + g + '" target="_blank" rel="noopener">Google Maps</a><a class="w" href="' + w + '" target="_blank" rel="noopener">Waze</a></div></div>';
+  }
+  function hydMarker(h, big) {
+    return L.circleMarker([h.lat, h.lon], { renderer: hydCanvas, radius: big ? 9 : 6, weight: big ? 3 : 2, color: "#fff", fillColor: h.op ? HCOL[h.k] : "#888", fillOpacity: 1, bubblingMouseEvents: false })
+      .bindPopup(() => hydPopup(h), { maxWidth: 260 });
+  }
+  function drawHyd() {
+    hydLayer.clearLayers();
+    if (!hydOn || !HYD.length || map.getZoom() < 16) return;
+    const bb = map.getBounds().pad(0.15);
+    let n = 0;
+    for (const h of HYD) {
+      if (!bb.contains([h.lat, h.lon])) continue;
+      if (++n > 2500) break;
+      hydMarker(h, false).addTo(hydLayer);
+    }
+  }
+  map.on("moveend zoomend", drawHyd);
+  L.control.layers(BASES, { "Хидранти": hydLayer }, { position: "topright", collapsed: matchMedia("(max-width:760px)").matches }).addTo(map);
+  if (hydOn) hydLayer.addTo(map);
+  map.on("overlayadd overlayremove", (e) => {
+    if (e.layer !== hydLayer) return;
+    hydOn = e.type === "overlayadd";
+    try { localStorage.setItem("blokove_hyd_on", hydOn ? "1" : "0"); } catch (x) {}
+    drawHyd();
+  });
+  function renderHydBox() {
+    const box = $("hydBox");
+    if (!box || !cur) return;
+    hydNear.clearLayers();
+    if (!HYD.length) { box.innerHTML = ""; return; }
+    const near = hydNearest(cur.lat, cur.lon, 5, 500);
+    if (!near.length) { box.innerHTML = '<div class="tgt">Няма хидрант в радиус 500 м.</div>'; return; }
+    box.innerHTML = '<div class="hh">Най-близки хидранти</div>' + near.map((x, i) =>
+      '<button class="hyd' + (target && target.hyd === x.h ? " on" : "") + '" data-i="' + i + '"><span class="hdot" style="background:' + (x.h.op ? HCOL[x.h.k] : "#888") + '"></span><b>' + Math.round(x.d) + ' м</b><span>FH-' + esc(x.h.n) + " · " + HKIND[x.h.k] + (x.h.own === 1 ? " · частен" : "") + (x.h.op ? "" : " · неработещ") + "</span></button>").join("");
+    box.querySelectorAll(".hyd").forEach((el) => el.onclick = () => {
+      const h = near[+el.dataset.i].h;
+      target = { lat: h.lat, lon: h.lon, label: "хидрант FH-" + h.n, hyd: h };
+      renderSel2();
+      map.panTo([h.lat, h.lon]);
+    });
+    for (const x of near) {
+      const m = hydMarker(x.h, true).addTo(hydNear);
+      m.bindTooltip(Math.round(x.d) + " м", { permanent: true, direction: "right", offset: [8, 0], className: "htip" });
+    }
+  }
+  loadHyd();
   loadData(false).then(() => {
     drawLabels2();
     const h = decodeURIComponent(location.hash.slice(1));
