@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#c8261b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Блокове">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<title>Блокове София</title>
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<style>
+:root{--red:#c8261b;--red2:#9e1b12;--ink:#1c1a19;--bg:#f4f2ef;--panel:#fff;--muted:#6b6560;--line:#e4dfd8;--ok:#1d7a3a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh}
+header{background:var(--red);color:#fff;padding:calc(10px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 10px max(14px,env(safe-area-inset-left));display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;white-space:nowrap;letter-spacing:.2px}
+.sw{position:relative;flex:1;min-width:240px}
+#q{width:100%;font-size:20px;padding:11px 44px 11px 14px;border:0;border-radius:10px;outline:none;color:var(--ink)}
+#q:focus{box-shadow:0 0 0 3px #ffcdc6}
+#clr{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;font-size:22px;color:#999;cursor:pointer;width:36px;height:36px}
+main{display:grid;grid-template-columns:380px minmax(0,1fr);min-height:0}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow:auto;padding:12px 14px calc(20px + env(safe-area-inset-bottom))}
+#map{min-height:0;background:#ddd}
+@media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}aside{order:2;max-height:48dvh;border-right:0;border-top:2px solid var(--line)}header h1{font-size:16px}}
+.status{font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.status b{color:var(--ink)}
+button{font:inherit;cursor:pointer}
+.lnk{border:0;background:none;color:var(--red);padding:0;text-decoration:underline;font-size:13px}
+.card{border:2px solid var(--red);border-radius:12px;padding:12px;margin-bottom:12px}
+.card h2{margin:0 0 2px;font-size:22px;line-height:1.15}
+.card .sub{color:var(--muted);font-size:14px}
+.ents{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 2px}
+.ent{border:1px solid var(--line);background:#faf8f6;border-radius:8px;padding:6px 12px;min-height:40px;font-weight:600}
+.ent.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.nav a,.btn{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:10px;font-weight:700;text-decoration:none;border:0;padding:0 12px;text-align:center}
+.g{background:#1a73e8;color:#fff}.w{background:#33ccff;color:#06283d}
+.btn{background:#efebe6;color:var(--ink);font-weight:600;min-height:42px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.tgt{font-size:13px;color:var(--muted);margin-top:8px}
+h3{font-size:13px;color:var(--muted);font-weight:600;margin:16px 0 6px}
+#res{list-style:none;margin:0;padding:0}
+#res li{display:flex;justify-content:space-between;gap:10px;padding:10px 8px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:6px}
+#res li:hover,#res li.act{background:#fbefed}
+#res .n{font-weight:700;white-space:nowrap}
+#res .m{color:var(--muted);font-size:13px;white-space:nowrap}
+.warn{color:var(--red2);font-size:12px}
+.help{font-size:14px;color:var(--muted)}
+.help code{background:#f1ede8;padding:1px 5px;border-radius:4px;color:var(--ink)}
+.form{border:1px dashed var(--muted);border-radius:10px;padding:10px;margin-top:8px;display:grid;gap:8px}
+.form input,textarea{font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;width:100%}
+textarea{font-size:12px;height:110px;font-family:ui-monospace,Menlo,monospace}
+.pin{width:22px;height:22px;border-radius:50% 50% 50% 0;background:var(--red);transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.blbl{font:700 11px system-ui,sans-serif;color:#7a1d16;background:rgba(255,255,255,.85);border:1px solid #d9a39d;border-radius:4px;padding:0 3px;white-space:nowrap;transform:translate(-50%,-50%);display:inline-block;cursor:pointer}
+.blbl.c{border-color:#1d7a3a;color:#1d7a3a}
+.elbl{font:800 13px system-ui,sans-serif;color:#fff;background:var(--ink);border:2px solid #fff;border-radius:6px;padding:1px 6px;white-space:nowrap;transform:translate(-50%,-50%);display:inline-block;box-shadow:0 1px 4px rgba(0,0,0,.4);cursor:pointer}
+.elbl.on{background:var(--red)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:9999;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.addmode #map{cursor:crosshair}
+.foot{font-size:11px;color:var(--muted);margin-top:18px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🚒 Блокове София</h1>
+  <div class="sw"><input id="q" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="напр. младост 1 бл 79 вх б" enterkeyhint="search"><button id="clr" title="Изчисти" aria-label="Изчисти">×</button></div>
+  <datalist id="plist"></datalist>
+</header>
+<main>
+<aside>
+  <div class="status" id="st">Зареждане…</div>
+  <div id="sel"></div>
+  <div id="resWrap"><h3 id="resH" hidden></h3><ul id="res"></ul></div>
+  <div id="helpBox" class="help">
+    <p>Пиши както ти е удобно:</p>
+    <p><code>младост 1 бл 79</code> · <code>мл1 79</code> · <code>люлин 7 707 вх б</code> · <code>хд 57а</code> · <code>дружба 2 бл. 283</code> · само <code>79</code> показва всички блокове 79</p>
+    <p>Enter отваря първия резултат. С клик върху картата виждаш кой е най-близкият блок. При голямо приближение номерата на блоковете се изписват на картата.</p>
+  </div>
+  <h3>Ръчни корекции</h3>
+  <div class="row2">
+    <button class="btn" id="addBtn">+ Добави липсващ блок</button>
+    <button class="btn" id="expBtn">Сподели корекциите</button>
+  </div>
+  <div id="formBox"></div>
+  <div class="foot">Данни за сградите: © сътрудници на OpenStreetMap (ODbL). Подложка: © Esri. Корекциите се пазят само на това устройство, докато не ги споделиш.</div>
+</aside>
+<div id="map"></div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script src="leaflet/leaflet.js"></script>
+<script>
+{
+const BBOX='42.58,23.15,42.80,23.50';
+const SERVERS=['https://overpass-api.de/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const CACHE_KEY='blokove_sofia_v1',CUSTOM_KEY='blokove_custom_v1',MAX_AGE=30*864e5;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2200)}
+
+/* ---------- текст: нормализиране ---------- */
+const TR=[['sht','щ'],['sh','ш'],['ch','ч'],['zh','ж'],['ts','ц'],['yu','ю'],['ya','я'],['a','а'],['b','б'],['v','в'],['g','г'],['d','д'],['e','е'],['z','з'],['i','и'],['j','й'],['k','к'],['l','л'],['m','м'],['n','н'],['o','о'],['p','п'],['r','р'],['s','с'],['t','т'],['u','у'],['f','ф'],['h','х'],['c','ц'],['y','ъ'],['w','в'],['x','кс'],['q','я']];
+function translit(s){if(!/[a-z]/.test(s))return s;let o='';for(let i=0;i<s.length;){let hit=false;for(const[a,b]of TR){if(s.startsWith(a,i)){o+=b;i+=a.length;hit=true;break}}if(!hit)o+=s[i++]}return o}
+const low=s=>translit(String(s).toLowerCase().replace(/ё/g,'е'));
+function cleanPlace(p){return String(p).replace(/;.*$/,'').replace(/^\s*(ж\.?\s*к\.?|жк\.?|жилищен комплекс|ж\.?\s*г\.?|кв\.?|квартал)\s*/i,'').replace(/\s+/g,' ').trim()}
+function cleanNum(n){return low(n).replace(/^\s*(бл\.?|блок)\s*/,'').replace(/\s+/g,'').trim()}
+function splitKey(s){const k=low(s).replace(/[^а-я0-9]/g,'');const m=k.match(/^([^0-9]*)(.*)$/);return{L:m[1],R:m[2]}}
+function initials(p){return low(p).split(/[^а-я]+/).filter(Boolean).map(w=>w[0]).join('')}
+
+/* ---------- данни ---------- */
+let BL=[],PLACES=new Map(); // PLACES: name -> {L,R,I,count}
+function overpassQuery(){return `[out:json][timeout:180];(way(${BBOX})["building"]["addr:housenumber"]["addr:place"];relation(${BBOX})["building"]["addr:housenumber"]["addr:place"];way(${BBOX})["building"]["addr:housenumber"~"^ *(бл|блок)",i][!"addr:place"];);out tags center;`}
+async function overpass(q,ms=90000){let last;for(const s of [...SERVERS,SERVERS[0]]){const ac=new AbortController();const to=setTimeout(()=>ac.abort(),ms);try{const r=await fetch(s,{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(!j||!Array.isArray(j.elements))throw new Error('лош отговор');return j}catch(e){last=e}finally{clearTimeout(to)}}throw last}
+function rowsFromOsm(j){const out=[];for(const e of j.elements||[]){const t=e.tags||{},c=e.center||(e.lat!=null?e:null);if(!c||!t['addr:housenumber'])continue;let p=t['addr:place']||t['addr:suburb']||(t['addr:street']?'ул. '+t['addr:street']:'Без квартал');out.push([cleanPlace(p),t['addr:housenumber'].replace(/^\s*(бл\.?|блок)\s*/i,'').trim(),+c.lat.toFixed(6),+c.lon.toFixed(6),+(t['building:levels']||0)||0,e.type[0],e.id])}return out}
+function build(rows){
+  const custom=store.get(CUSTOM_KEY)||[];
+  const key=(p,n)=>low(p)+'|'+cleanNum(n);
+  const over=new Map(custom.map(c=>[key(c.p,c.n),c]));
+  BL=[];const seen=new Set();
+  for(const r of rows){const k=key(r[0],r[1]);const c=over.get(k);
+    if(c&&!seen.has(k)){BL.push(mk(r[0],r[1],c.lat,c.lon,r[4],r[5],r[6],'fix'));seen.add(k);continue}
+    BL.push(mk(...r,'osm'))}
+  for(const c of custom){const k=key(c.p,c.n);if(!seen.has(k)&&!rows.some(r=>key(r[0],r[1])===k)){BL.push(mk(c.p,c.n,c.lat,c.lon,0,'','', 'custom'));seen.add(k)}}
+  PLACES=new Map();for(const b of BL){let P=PLACES.get(b.p);if(!P){P={...splitKey(b.p),I:initials(b.p),count:0};PLACES.set(b.p,P)}P.count++}
+  $('plist').innerHTML=[...PLACES.entries()].filter(([,v])=>v.count>2).sort((a,b)=>a[0].localeCompare(b[0],'bg',{numeric:true})).map(([p])=>`<option value="${esc(p)}">`).join('');
+}
+function mk(p,n,lat,lon,lv,t,id,src){return{p,n,nk:cleanNum(n),lat,lon,lv,t,id,src}}
+
+async function fetchSnapshot(){const r=await fetch('data.json',{cache:'no-cache'});if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(!j||!Array.isArray(j.rows)||j.rows.length<500)throw new Error('празен data.json');return j}
+async function loadData(force){
+  const c=store.get(CACHE_KEY);
+  if(c&&c.rows&&!force){build(c.rows);status(c.t);}
+  // 1) снимката на данните от сайта (обновява се всяка седмица)
+  try{const j=await fetchSnapshot();if(force||!c||!c.rows||j.t>c.t){store.set(CACHE_KEY,{t:j.t,rows:j.rows});build(j.rows);status(j.t);runSearch();drawLabels();if(force)toast('Данните са обновени ('+j.rows.length+' сгради)')}if(!force||Date.now()-j.t<7*864e5)return}catch(e){}
+  if(c&&c.rows&&!force&&Date.now()-c.t<MAX_AGE)return;
+  // 2) резервно: направо от OpenStreetMap
+  const t0=Date.now();const tick=setInterval(()=>{$('st').innerHTML=`Тегля блоковете от OpenStreetMap… ${Math.round((Date.now()-t0)/1000)} сек. (до 30–60 сек.)`},500);
+  try{const j=await overpass(overpassQuery());const rows=rowsFromOsm(j);if(rows.length<500)throw new Error('твърде малко данни ('+rows.length+')');
+    const t=Date.now();store.set(CACHE_KEY,{t,rows});build(rows);status(t);toast('Заредени '+rows.length+' сгради');runSearch();drawLabels()}
+  catch(e){const cc=store.get(CACHE_KEY);if(BL.length){status(cc?cc.t:Date.now(),'Обновяването не успя, ползвам запазените данни.')}else{$('st').innerHTML=`<span class="warn">Не успях да заредя данните (${esc(e.message)}). Провери интернета.</span> <button class="lnk" id="retry">Опитай пак</button>`;$('retry').onclick=()=>loadData(true)}}
+  finally{clearInterval(tick)}
+}
+function status(t,extra){const d=new Date(t);const nC=BL.filter(b=>b.src!=='osm').length;
+  $('st').innerHTML=`<span><b>${BL.length}</b> сгради в <b>${PLACES.size}</b> квартала</span><span>· данни от ${d.toLocaleDateString('bg-BG')}</span>${nC?`<span>· ${nC} ръчни</span>`:''}<button class="lnk" id="upd">Обнови</button>${extra?`<span class="warn">${esc(extra)}</span>`:''}`;
+  $('upd').onclick=()=>loadData(true)}
+
+/* ---------- разбор на заявката ---------- */
+function parseQuery(raw){
+  let s=' '+low(raw).replace(/[„“"']/g,' ')+' ';
+  let ent='';
+  s=s.replace(/\s(вх\.?|вход)\s*([а-я]|\d{1,2})(?=[\s,.]|$)/,(m,a,b)=>{ent=b;return ' '});
+  s=s.replace(/\s(ет\.?|етаж|ап\.?|апартамент)\s*\d+/g,' ');
+  s=s.replace(/(^|\s)(гр\.?\s*)?софия(?=\s|,|$)/g,' ').replace(/(^|\s)(ж\.?\s*к\.?|жк|кв\.?|квартал|ж\.?\s*г\.?)(?=\s|\d|$)/g,' ');
+  let block='';
+  s=s.replace(/(^|\s)(бл\.?|блок)\s*(\d+[а-я]?(?:-\d+)?)/,(m,a,b,c)=>{block=c;return ' '});
+  let rest=s;
+  if(!block){
+    const toks=s.split(/[\s,\-\/]+/).filter(Boolean);
+    let bi=-1;for(let i=toks.length-1;i>=0;i--){if(/^\d+[а-я]?$/.test(toks[i])){bi=i;break}}
+    if(bi>=0){
+      const others=toks.filter((_,i)=>i!==bi);
+      const cand=others.join(' ');
+      // „младост 1“ без друг номер: ако „младост“+„1“ е квартал → само квартал
+      const asPlace=splitKey(cand+' '+toks[bi]);
+      const onlyQuarter=others.length&&!others.some(t=>/\d/.test(t))&&[...PLACES.values()].some(P=>placeMatch(P,asPlace.L,asPlace.R)>=0);
+      if(onlyQuarter){rest=cand+' '+toks[bi]}else{block=toks[bi];rest=cand}
+    }
+  }
+  const k=splitKey(rest);
+  return{qL:k.L,qR:k.R,block,ent};
+}
+function placeMatch(P,L,R){ // -1 няма; по-голямо = по-добро
+  if(!L&&!R)return 0;
+  let sc=-1;
+  if(L){if(P.L===L)sc=4;else if(P.L.startsWith(L))sc=2;else if(P.I.startsWith(L)&&L.length>=2)sc=2;else if(L.length>=4&&P.L.includes(L))sc=1;else return -1}
+  else sc=0;
+  if(R){if(P.R===R)sc+=4;else return -1}else if(!P.R)sc+=1;
+  return sc;
+}
+const numCmp=(a,b)=>a.localeCompare(b,'bg',{numeric:true});
+
+function search(raw){
+  const q=parseQuery(raw);
+  if(!q.qL&&!q.qR&&!q.block)return{q,items:[]};
+  const pm=new Map();for(const[name,P]of PLACES){const s=placeMatch(P,q.qL,q.qR);if(s>=0)pm.set(name,s)}
+  const items=[];
+  if(q.block){
+    const bk=q.block;
+    const scoreNum=n=>n===bk?10:(n.startsWith(bk)&&/^[а-я]/.test(n.slice(bk.length))?5:-1);
+    for(const b of BL){const ps=pm.get(b.p);if(ps==null)continue;const ns=scoreNum(b.nk);if(ns<0)continue;items.push({b,s:ns+ps})}
+    if(!items.length&&(q.qL||q.qR)){ // същото име, друга част (напр. „Люлин“ без номер)
+      for(const b of BL){const P=PLACES.get(b.p);if(placeMatch(P,q.qL,'')<0)continue;const ns=scoreNum(b.nk);if(ns<0)continue;items.push({b,s:ns-3,far:1})}
+    }
+    if(!items.length&&(q.qL||q.qR)){for(const b of BL){if(b.nk===bk)items.push({b,s:0,far:2})}}
+  }else{
+    for(const b of BL){const ps=pm.get(b.p);if(ps==null)continue;items.push({b,s:ps})}
+  }
+  items.sort((a,b)=>b.s-a.s||a.b.p.localeCompare(b.b.p,'bg',{numeric:true})||numCmp(a.b.nk,b.b.nk));
+  return{q,items:items.slice(0,400)};
+}
+
+/* ---------- карта ---------- */
+const map=L.map('map',{zoomControl:true}).setView([42.6977,23.3219],12);
+const ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
+const BASES={
+  'Карта':L.tileLayer(ESRI+'World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Подложка © Esri, HERE, Garmin, © OpenStreetMap'}),
+  'Сателит':L.layerGroup([L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Сателит © Esri, Maxar, Earthstar Geographics'}),L.tileLayer(ESRI+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19})]),
+  'OpenStreetMap':L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© OpenStreetMap'})
+};
+let baseName='Карта';try{const b=localStorage.getItem('blokove_base');if(b&&BASES[b])baseName=b}catch(e){}
+BASES[baseName].addTo(map);
+L.control.layers(BASES,null,{position:'topright',collapsed:false}).addTo(map);
+map.on('baselayerchange',e=>{try{localStorage.setItem('blokove_base',e.name)}catch(x){}});
+const labels=L.layerGroup().addTo(map),selLayer=L.layerGroup().addTo(map);
+function drawLabels(){labels.clearLayers();if(map.getZoom()<17)return;const bb=map.getBounds().pad(.1);let n=0;
+  for(const b of BL){if(!bb.contains([b.lat,b.lon]))continue;if(++n>600)break;
+    L.marker([b.lat,b.lon],{icon:L.divIcon({className:'',html:`<span class="blbl${b.src!=='osm'?' c':''}">${esc(b.n)}</span>`,iconSize:[0,0]}),keyboard:false}).on('click',()=>select(b,'')).addTo(labels)}}
+map.on('moveend zoomend',drawLabels);
+
+let cur=null,target=null,ents=[],addMode=false,fixMode=false;
+function select(b,ent){
+  cur=b;target={lat:b.lat,lon:b.lon,label:'центъра на сградата'};ents=[];
+  selLayer.clearLayers();
+  L.marker([b.lat,b.lon],{icon:L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[22,22],iconAnchor:[11,26]})}).addTo(selLayer);
+  map.flyTo([b.lat,b.lon],Math.max(map.getZoom(),18),{duration:.6});
+  renderSel(ent);
+  if(b.t&&b.id)loadDetail(b,ent);else if(ent)renderSel(ent);
+}
+async function loadDetail(b,ent){
+  const T=b.t==='w'?'way':'relation';
+  const q=`[out:json][timeout:25];${T}(${b.id});out geom;${T==='way'?'node(w)["entrance"];':'way(r);node(w)["entrance"];'}out;`;
+  try{const j=await overpass(q,12000);if(cur!==b)return;
+    for(const e of j.elements){
+      if(e.type==='way'&&e.geometry)L.polygon(e.geometry.map(g=>[g.lat,g.lon]),{color:'#c8261b',weight:3,fillOpacity:.15}).addTo(selLayer);
+      if(e.type==='relation'&&e.members)for(const m of e.members)if(m.geometry)L.polyline(m.geometry.map(g=>[g.lat,g.lon]),{color:'#c8261b',weight:3}).addTo(selLayer);
+    }
+    ents=j.elements.filter(e=>e.type==='node').map(e=>{const t=e.tags||{};return{lat:e.lat,lon:e.lon,label:(t.ref||t['addr:unit']||t['addr:door']||t.name||(t.entrance==='main'?'главен':'вход')).trim()}});
+    ents.sort((a,b)=>numCmp(low(a.label),low(b.label)));
+    for(const en of ents){en.m=L.marker([en.lat,en.lon],{icon:entIcon(en,false),keyboard:false}).on('click',()=>pickEnt(en)).addTo(selLayer)}
+    renderSel(ent);
+    if(ent){const m=ents.find(x=>low(x.label)===low(ent));if(m)pickEnt(m)}
+  }catch(e){/* без детайли – центърът стига */}
+}
+function entIcon(en,on){return L.divIcon({className:'',html:`<span class="elbl${on?' on':''}">${esc(en.label)}</span>`,iconSize:[0,0]})}
+function pickEnt(en){for(const e of ents)e.m&&e.m.setIcon(entIcon(e,e===en));target={lat:en.lat,lon:en.lon,label:'вход '+en.label};renderSel();map.panTo([en.lat,en.lon])}
+
+function renderSel(entWanted){
+  const b=cur;if(!b){$('sel').innerHTML='';return}
+  const g=`https://www.google.com/maps/dir/?api=1&destination=${target.lat},${target.lon}&travelmode=driving`;
+  const w=`https://waze.com/ul?ll=${target.lat},${target.lon}&navigate=yes`;
+  const entHtml=ents.length?`<div class="ents">${ents.map((e,i)=>`<button class="ent${target.label==='вход '+e.label?' on':''}" data-i="${i}">вх. ${esc(e.label)}</button>`).join('')}</div>`:(entWanted?`<div class="tgt">Вход ${esc(entWanted.toUpperCase())} не е отбелязан на картата – води до сградата.</div>`:'');
+  $('sel').innerHTML=`<div class="card"><h2>${esc(b.p)}, бл. ${esc(b.n)}</h2><div class="sub">${b.lv?b.lv+' етажа · ':''}${b.src==='osm'?'OpenStreetMap':b.src==='fix'?'позиция коригирана ръчно':'добавен ръчно'}</div>${entHtml}
+  <div class="nav"><a class="g" href="${g}" target="_blank" rel="noopener">Google Maps</a><a class="w" href="${w}" target="_blank" rel="noopener">Waze</a></div>
+  <div class="tgt">Навигация до ${esc(target.label)} · ${target.lat.toFixed(5)}, ${target.lon.toFixed(5)}</div>
+  <div class="row2"><button class="btn" id="cpy">Копирай координати</button><button class="btn" id="fix">${fixMode?'Цъкни на картата…':'Грешно място? Премести'}</button></div></div>`;
+  $('sel').querySelectorAll('.ent').forEach(x=>x.onclick=()=>pickEnt(ents[+x.dataset.i]));
+  $('cpy').onclick=async()=>{try{await navigator.clipboard.writeText(`${target.lat.toFixed(6)}, ${target.lon.toFixed(6)}`);toast('Координатите са копирани')}catch(e){toast(`${target.lat.toFixed(6)}, ${target.lon.toFixed(6)}`)}};
+  $('fix').onclick=()=>{fixMode=!fixMode;addMode=false;document.body.classList.toggle('addmode',fixMode);renderSel();if(fixMode)toast('Цъкни на точното място на блока')};
+}
+
+/* ---------- търсене UI ---------- */
+let last=[],act=0;
+function runSearch(){
+  const v=$('q').value.trim();
+  if(!v){$('res').innerHTML='';$('resH').hidden=true;$('helpBox').hidden=false;return}
+  $('helpBox').hidden=true;
+  const {q,items}=search(v);last=items;act=0;
+  const far=items.length&&items[0].far;
+  $('resH').hidden=false;
+  $('resH').innerHTML=!items.length?'Няма намерен блок. Провери квартала или добави блока ръчно.':
+    far===1?'Няма точно съвпадение в тази част – ето същия номер в близки квартали:':far===2?'Няма такъв блок в този квартал – ето блоковете с този номер другаде:':`Резултати: ${items.length}${items.length>=400?'+':''}`;
+  $('res').innerHTML=items.map((it,i)=>`<li data-i="${i}" class="${i===0?'act':''}"><span><span class="n">бл. ${esc(it.b.n)}</span> <span class="m">${esc(it.b.p)}</span></span><span class="m">${it.b.lv?it.b.lv+' ет.':''}${it.b.src!=='osm'?' ✎':''}</span></li>`).join('');
+  return {q,items};
+}
+$('res').onclick=e=>{const li=e.target.closest('li');if(!li)return;const it=last[+li.dataset.i];select(it.b,parseQuery($('q').value).ent)};
+let deb;$('q').addEventListener('input',()=>{clearTimeout(deb);deb=setTimeout(runSearch,120)});
+$('q').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){e.preventDefault();runSearch();if(last[act]){select(last[act].b,parseQuery($('q').value).ent);if(matchMedia('(max-width:760px)').matches)$('q').blur()}}
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();act=Math.max(0,Math.min(last.length-1,act+(e.key==='ArrowDown'?1:-1)));$('res').querySelectorAll('li').forEach((li,i)=>li.classList.toggle('act',i===act));$('res').children[act]?.scrollIntoView({block:'nearest'})}
+});
+$('clr').onclick=()=>{$('q').value='';runSearch();$('q').focus()};
+
+/* ---------- клик по картата ---------- */
+function nearest(lat,lon){let best=null,bd=1e9;const k=Math.cos(lat*Math.PI/180);for(const b of BL){const d=((b.lat-lat)**2+((b.lon-lon)*k)**2);if(d<bd){bd=d;best=b}}return{b:best,m:Math.sqrt(bd)*111320}}
+map.on('click',e=>{
+  const{lat,lng}=e.latlng;
+  if(fixMode&&cur){saveCustom({p:cur.p,n:cur.n,lat:+lat.toFixed(6),lon:+lng.toFixed(6)});fixMode=false;document.body.classList.remove('addmode');toast('Позицията е запазена');const k=low(cur.p)+'|'+cur.nk;const nb=BL.find(b=>low(b.p)+'|'+b.nk===k);if(nb)select(nb,'');return}
+  if(addMode){showAddForm(lat,lng);return}
+  const r=nearest(lat,lng);if(r.b&&r.m<60)select(r.b,'');
+});
+
+/* ---------- ръчни корекции ---------- */
+function saveCustom(c){const a=(store.get(CUSTOM_KEY)||[]).filter(x=>!(low(x.p)===low(c.p)&&cleanNum(x.n)===cleanNum(c.n)));a.push(c);if(!store.set(CUSTOM_KEY,a))toast('Браузърът не позволява запис');const cc=store.get(CACHE_KEY);build(cc?cc.rows:BL.filter(b=>b.src==='osm').map(b=>[b.p,b.n,b.lat,b.lon,b.lv,b.t,b.id]));drawLabels();if(cc)status(cc.t)}
+$('addBtn').onclick=()=>{addMode=!addMode;fixMode=false;document.body.classList.toggle('addmode',addMode);$('addBtn').textContent=addMode?'Цъкни на картата… (отказ)':'+ Добави липсващ блок';if(!addMode)$('formBox').innerHTML='';else toast('Цъкни на мястото на блока')};
+function showAddForm(lat,lon){
+  $('formBox').innerHTML=`<form class="form" id="af"><b>Нов блок · ${lat.toFixed(5)}, ${lon.toFixed(5)}</b><input id="ap" placeholder="Квартал, напр. Младост 1" list="plist" required><input id="an" placeholder="Номер на блока, напр. 79А" required><div class="row2"><button class="btn" type="submit">Запази</button><button class="btn" type="button" id="ac">Отказ</button></div></form>`;
+  $('ap').focus();
+  $('ac').onclick=()=>{$('formBox').innerHTML='';addMode=false;document.body.classList.remove('addmode');$('addBtn').textContent='+ Добави липсващ блок'};
+  $('af').onsubmit=e=>{e.preventDefault();const p=cleanPlace($('ap').value),n=$('an').value.replace(/^\s*(бл\.?|блок)\s*/i,'').trim().toUpperCase();if(!p||!n)return;saveCustom({p,n,lat:+lat.toFixed(6),lon:+lon.toFixed(6)});$('ac').onclick();toast('Блокът е добавен')};
+}
+$('expBtn').onclick=()=>{
+  const a=store.get(CUSTOM_KEY)||[];
+  $('formBox').innerHTML=`<div class="form"><b>Корекции (${a.length})</b><div class="help">Копирай текста и го прати на колегите. За да заредиш чужди корекции – постави ги тук и натисни „Зареди“.</div><textarea id="ex">${esc(JSON.stringify(a))}</textarea><div class="row2"><button class="btn" id="exc">Копирай</button><button class="btn" id="exi">Зареди</button></div><button class="lnk" id="exx">Затвори</button></div>`;
+  $('exc').onclick=async()=>{try{await navigator.clipboard.writeText($('ex').value);toast('Копирано')}catch(e){$('ex').select();toast('Маркирах текста – копирай с Cmd/Ctrl+C')}};
+  $('exi').onclick=()=>{try{const inc=JSON.parse($('ex').value);if(!Array.isArray(inc))throw 0;let n=0;for(const c of inc){if(c&&c.p&&c.n&&isFinite(c.lat)&&isFinite(c.lon)){saveCustom({p:String(c.p),n:String(c.n),lat:+c.lat,lon:+c.lon});n++}}toast('Заредени '+n+' корекции');$('expBtn').onclick()}catch(e){toast('Невалиден текст')}};
+  $('exx').onclick=()=>$('formBox').innerHTML='';
+};
+
+loadData(false).then(()=>{drawLabels();const h=decodeURIComponent(location.hash.slice(1));if(h){$('q').value=h;runSearch()}});
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+window._t={parseQuery,search,splitKey,placeMatch,get BL(){return BL},build};
+}
+</script>
+</body>
+</html>

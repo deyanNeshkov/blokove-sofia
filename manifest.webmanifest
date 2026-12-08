@@ -1,0 +1,17 @@
+{
+  "name": "Блокове София",
+  "short_name": "Блокове",
+  "description": "Намира блок по квартал и номер и пуска навигация до точните координати.",
+  "lang": "bg",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#c8261b",
+  "theme_color": "#c8261b",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
