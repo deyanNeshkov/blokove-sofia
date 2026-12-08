@@ -1,5 +1,5 @@
 // Service worker: приложението се отваря и без интернет; данните и картите се кешират при ползване.
-const VER = 'blokove-v2';
+const VER = 'blokove-v3';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'leaflet/leaflet.js', 'leaflet/leaflet.css',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 const TILES = 'blokove-tiles', MAX_TILES = 3000;

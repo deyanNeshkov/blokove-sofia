@@ -95,230 +95,591 @@ textarea{font-size:12px;height:110px;font-family:ui-monospace,Menlo,monospace}
 </main>
 <div class="toast" id="toast"></div>
 
+<script>
+/* стари браузъри: показвай грешката вместо да виси на „Зареждане…“ */
+window.onerror=function(m,src,l){var e=document.getElementById('st');if(e){e.innerHTML='<span class="warn">Грешка: '+String(m).replace(/</g,'&lt;')+' (ред '+l+'). Обнови iOS/браузъра или прати снимка на това съобщение.</span>';}};
+</script>
 <script src="leaflet/leaflet.js"></script>
 <script>
+var __defProp = Object.defineProperty;
+var __defProps = Object.defineProperties;
+var __getOwnPropDescs = Object.getOwnPropertyDescriptors;
+var __getOwnPropSymbols = Object.getOwnPropertySymbols;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __propIsEnum = Object.prototype.propertyIsEnumerable;
+var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __spreadValues = (a, b) => {
+  for (var prop in b || (b = {}))
+    if (__hasOwnProp.call(b, prop))
+      __defNormalProp(a, prop, b[prop]);
+  if (__getOwnPropSymbols)
+    for (var prop of __getOwnPropSymbols(b)) {
+      if (__propIsEnum.call(b, prop))
+        __defNormalProp(a, prop, b[prop]);
+    }
+  return a;
+};
+var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 {
-const BBOX='42.58,23.15,42.80,23.50';
-const SERVERS=['https://overpass-api.de/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
-const CACHE_KEY='blokove_sofia_v1',CUSTOM_KEY='blokove_custom_v1',MAX_AGE=30*864e5;
-const $=id=>document.getElementById(id);
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
-function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2200)}
-
-/* ---------- текст: нормализиране ---------- */
-const TR=[['sht','щ'],['sh','ш'],['ch','ч'],['zh','ж'],['ts','ц'],['yu','ю'],['ya','я'],['a','а'],['b','б'],['v','в'],['g','г'],['d','д'],['e','е'],['z','з'],['i','и'],['j','й'],['k','к'],['l','л'],['m','м'],['n','н'],['o','о'],['p','п'],['r','р'],['s','с'],['t','т'],['u','у'],['f','ф'],['h','х'],['c','ц'],['y','ъ'],['w','в'],['x','кс'],['q','я']];
-function translit(s){if(!/[a-z]/.test(s))return s;let o='';for(let i=0;i<s.length;){let hit=false;for(const[a,b]of TR){if(s.startsWith(a,i)){o+=b;i+=a.length;hit=true;break}}if(!hit)o+=s[i++]}return o}
-const low=s=>translit(String(s).toLowerCase().replace(/ё/g,'е'));
-function cleanPlace(p){return String(p).replace(/;.*$/,'').replace(/^\s*(ж\.?\s*к\.?|жк\.?|жилищен комплекс|ж\.?\s*г\.?|кв\.?|квартал)\s*/i,'').replace(/\s+/g,' ').trim()}
-function cleanNum(n){return low(n).replace(/^\s*(бл\.?|блок)\s*/,'').replace(/\s+/g,'').trim()}
-function splitKey(s){const k=low(s).replace(/[^а-я0-9]/g,'');const m=k.match(/^([^0-9]*)(.*)$/);return{L:m[1],R:m[2]}}
-function initials(p){return low(p).split(/[^а-я]+/).filter(Boolean).map(w=>w[0]).join('')}
-
-/* ---------- данни ---------- */
-let BL=[],PLACES=new Map(); // PLACES: name -> {L,R,I,count}
-function overpassQuery(){return `[out:json][timeout:180];(way(${BBOX})["building"]["addr:housenumber"]["addr:place"];relation(${BBOX})["building"]["addr:housenumber"]["addr:place"];way(${BBOX})["building"]["addr:housenumber"~"^ *(бл|блок)",i][!"addr:place"];);out tags center;`}
-async function overpass(q,ms=90000){let last;for(const s of [...SERVERS,SERVERS[0]]){const ac=new AbortController();const to=setTimeout(()=>ac.abort(),ms);try{const r=await fetch(s,{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(!j||!Array.isArray(j.elements))throw new Error('лош отговор');return j}catch(e){last=e}finally{clearTimeout(to)}}throw last}
-function rowsFromOsm(j){const out=[];for(const e of j.elements||[]){const t=e.tags||{},c=e.center||(e.lat!=null?e:null);if(!c||!t['addr:housenumber'])continue;let p=t['addr:place']||t['addr:suburb']||(t['addr:street']?'ул. '+t['addr:street']:'Без квартал');out.push([cleanPlace(p),t['addr:housenumber'].replace(/^\s*(бл\.?|блок)\s*/i,'').trim(),+c.lat.toFixed(6),+c.lon.toFixed(6),+(t['building:levels']||0)||0,e.type[0],e.id])}return out}
-function build(rows){
-  const custom=store.get(CUSTOM_KEY)||[];
-  const key=(p,n)=>low(p)+'|'+cleanNum(n);
-  const over=new Map(custom.map(c=>[key(c.p,c.n),c]));
-  BL=[];const seen=new Set();
-  for(const r of rows){const k=key(r[0],r[1]);const c=over.get(k);
-    if(c&&!seen.has(k)){BL.push(mk(r[0],r[1],c.lat,c.lon,r[4],r[5],r[6],'fix'));seen.add(k);continue}
-    BL.push(mk(...r,'osm'))}
-  for(const c of custom){const k=key(c.p,c.n);if(!seen.has(k)&&!rows.some(r=>key(r[0],r[1])===k)){BL.push(mk(c.p,c.n,c.lat,c.lon,0,'','', 'custom'));seen.add(k)}}
-  PLACES=new Map();for(const b of BL){let P=PLACES.get(b.p);if(!P){P={...splitKey(b.p),I:initials(b.p),count:0};PLACES.set(b.p,P)}P.count++}
-  $('plist').innerHTML=[...PLACES.entries()].filter(([,v])=>v.count>2).sort((a,b)=>a[0].localeCompare(b[0],'bg',{numeric:true})).map(([p])=>`<option value="${esc(p)}">`).join('');
-}
-function mk(p,n,lat,lon,lv,t,id,src){return{p,n,nk:cleanNum(n),lat,lon,lv,t,id,src}}
-
-async function fetchSnapshot(){const r=await fetch('data.json',{cache:'no-cache'});if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(!j||!Array.isArray(j.rows)||j.rows.length<500)throw new Error('празен data.json');return j}
-async function loadData(force){
-  const c=store.get(CACHE_KEY);
-  if(c&&c.rows&&!force){build(c.rows);status(c.t);}
-  // 1) снимката на данните от сайта (обновява се всяка седмица)
-  try{const j=await fetchSnapshot();if(force||!c||!c.rows||j.t>c.t){store.set(CACHE_KEY,{t:j.t,rows:j.rows});build(j.rows);status(j.t);runSearch();drawLabels();if(force)toast('Данните са обновени ('+j.rows.length+' сгради)')}if(!force||Date.now()-j.t<7*864e5)return}catch(e){}
-  if(c&&c.rows&&!force&&Date.now()-c.t<MAX_AGE)return;
-  // 2) резервно: направо от OpenStreetMap
-  const t0=Date.now();const tick=setInterval(()=>{$('st').innerHTML=`Тегля блоковете от OpenStreetMap… ${Math.round((Date.now()-t0)/1000)} сек. (до 30–60 сек.)`},500);
-  try{const j=await overpass(overpassQuery());const rows=rowsFromOsm(j);if(rows.length<500)throw new Error('твърде малко данни ('+rows.length+')');
-    const t=Date.now();store.set(CACHE_KEY,{t,rows});build(rows);status(t);toast('Заредени '+rows.length+' сгради');runSearch();drawLabels()}
-  catch(e){const cc=store.get(CACHE_KEY);if(BL.length){status(cc?cc.t:Date.now(),'Обновяването не успя, ползвам запазените данни.')}else{$('st').innerHTML=`<span class="warn">Не успях да заредя данните (${esc(e.message)}). Провери интернета.</span> <button class="lnk" id="retry">Опитай пак</button>`;$('retry').onclick=()=>loadData(true)}}
-  finally{clearInterval(tick)}
-}
-function status(t,extra){const d=new Date(t);const nC=BL.filter(b=>b.src!=='osm').length;
-  $('st').innerHTML=`<span><b>${BL.length}</b> сгради в <b>${PLACES.size}</b> квартала</span><span>· данни от ${d.toLocaleDateString('bg-BG')}</span>${nC?`<span>· ${nC} ръчни</span>`:''}<button class="lnk" id="upd">Обнови</button>${extra?`<span class="warn">${esc(extra)}</span>`:''}`;
-  $('upd').onclick=()=>loadData(true)}
-
-/* ---------- разбор на заявката ---------- */
-function parseQuery(raw){
-  let s=' '+low(raw).replace(/[„“"']/g,' ')+' ';
-  let ent='';
-  s=s.replace(/\s(вх\.?|вход)\s*([а-я]|\d{1,2})(?=[\s,.]|$)/,(m,a,b)=>{ent=b;return ' '});
-  s=s.replace(/\s(ет\.?|етаж|ап\.?|апартамент)\s*\d+/g,' ');
-  s=s.replace(/(^|\s)(гр\.?\s*)?софия(?=\s|,|$)/g,' ').replace(/(^|\s)(ж\.?\s*к\.?|жк|кв\.?|квартал|ж\.?\s*г\.?)(?=\s|\d|$)/g,' ');
-  let block='';
-  s=s.replace(/(^|\s)(бл\.?|блок)\s*(\d+[а-я]?(?:-\d+)?)/,(m,a,b,c)=>{block=c;return ' '});
-  let rest=s;
-  if(!block){
-    const toks=s.split(/[\s,\-\/]+/).filter(Boolean);
-    let bi=-1;for(let i=toks.length-1;i>=0;i--){if(/^\d+[а-я]?$/.test(toks[i])){bi=i;break}}
-    if(bi>=0){
-      const others=toks.filter((_,i)=>i!==bi);
-      const cand=others.join(' ');
-      // „младост 1“ без друг номер: ако „младост“+„1“ е квартал → само квартал
-      const asPlace=splitKey(cand+' '+toks[bi]);
-      const onlyQuarter=others.length&&!others.some(t=>/\d/.test(t))&&[...PLACES.values()].some(P=>placeMatch(P,asPlace.L,asPlace.R)>=0);
-      if(onlyQuarter){rest=cand+' '+toks[bi]}else{block=toks[bi];rest=cand}
+  let toast2 = function(t) {
+    const e = $("toast");
+    e.textContent = t;
+    e.classList.add("on");
+    clearTimeout(toast2.h);
+    toast2.h = setTimeout(() => e.classList.remove("on"), 2200);
+  }, translit2 = function(s) {
+    if (!/[a-z]/.test(s)) return s;
+    let o = "";
+    for (let i = 0; i < s.length; ) {
+      let hit = false;
+      for (const [a, b] of TR) {
+        if (s.startsWith(a, i)) {
+          o += b;
+          i += a.length;
+          hit = true;
+          break;
+        }
+      }
+      if (!hit) o += s[i++];
+    }
+    return o;
+  }, cleanPlace2 = function(p) {
+    return String(p).replace(/;.*$/, "").replace(/^\s*(ж\.?\s*к\.?|жк\.?|жилищен комплекс|ж\.?\s*г\.?|кв\.?|квартал)\s*/i, "").replace(/\s+/g, " ").trim();
+  }, cleanNum2 = function(n) {
+    return low(n).replace(/^\s*(бл\.?|блок)\s*/, "").replace(/\s+/g, "").trim();
+  }, splitKey2 = function(s) {
+    const k = low(s).replace(/[^а-я0-9]/g, "");
+    const m = k.match(/^([^0-9]*)(.*)$/);
+    return { L: m[1], R: m[2] };
+  }, initials2 = function(p) {
+    return low(p).split(/[^а-я]+/).filter(Boolean).map((w) => w[0]).join("");
+  }, overpassQuery2 = function() {
+    return "[out:json][timeout:180];(way(".concat(BBOX, ')["building"]["addr:housenumber"]["addr:place"];relation(').concat(BBOX, ')["building"]["addr:housenumber"]["addr:place"];way(').concat(BBOX, ')["building"]["addr:housenumber"~"^ *(бл|блок)",i][!"addr:place"];);out tags center;');
+  }, rowsFromOsm2 = function(j) {
+    const out = [];
+    for (const e of j.elements || []) {
+      const t = e.tags || {}, c = e.center || (e.lat != null ? e : null);
+      if (!c || !t["addr:housenumber"]) continue;
+      let p = t["addr:place"] || t["addr:suburb"] || (t["addr:street"] ? "ул. " + t["addr:street"] : "Без квартал");
+      out.push([cleanPlace2(p), t["addr:housenumber"].replace(/^\s*(бл\.?|блок)\s*/i, "").trim(), +c.lat.toFixed(6), +c.lon.toFixed(6), +(t["building:levels"] || 0) || 0, e.type[0], e.id]);
+    }
+    return out;
+  }, build2 = function(rows) {
+    const custom = store.get(CUSTOM_KEY) || [];
+    const key = (p, n) => low(p) + "|" + cleanNum2(n);
+    const over = new Map(custom.map((c) => [key(c.p, c.n), c]));
+    BL = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const r of rows) {
+      const k = key(r[0], r[1]);
+      const c = over.get(k);
+      if (c && !seen.has(k)) {
+        BL.push(mk2(r[0], r[1], c.lat, c.lon, r[4], r[5], r[6], "fix"));
+        seen.add(k);
+        continue;
+      }
+      BL.push(mk2(...r, "osm"));
+    }
+    for (const c of custom) {
+      const k = key(c.p, c.n);
+      if (!seen.has(k) && !rows.some((r) => key(r[0], r[1]) === k)) {
+        BL.push(mk2(c.p, c.n, c.lat, c.lon, 0, "", "", "custom"));
+        seen.add(k);
+      }
+    }
+    PLACES = /* @__PURE__ */ new Map();
+    for (const b of BL) {
+      let P = PLACES.get(b.p);
+      if (!P) {
+        P = __spreadProps(__spreadValues({}, splitKey2(b.p)), { I: initials2(b.p), count: 0 });
+        PLACES.set(b.p, P);
+      }
+      P.count++;
+    }
+    $("plist").innerHTML = [...PLACES.entries()].filter(([, v]) => v.count > 2).sort((a, b) => a[0].localeCompare(b[0], "bg", { numeric: true })).map(([p]) => '<option value="'.concat(esc(p), '">')).join("");
+  }, mk2 = function(p, n, lat, lon, lv, t, id, src) {
+    return { p, n, nk: cleanNum2(n), lat, lon, lv, t, id, src };
+  }, status2 = function(t, extra) {
+    const d = new Date(t);
+    const nC = BL.filter((b) => b.src !== "osm").length;
+    $("st").innerHTML = "<span><b>".concat(BL.length, "</b> сгради в <b>").concat(PLACES.size, "</b> квартала</span><span>· данни от ").concat(d.toLocaleDateString("bg-BG"), "</span>").concat(nC ? "<span>· ".concat(nC, " ръчни</span>") : "", '<button class="lnk" id="upd">Обнови</button>').concat(extra ? '<span class="warn">'.concat(esc(extra), "</span>") : "");
+    $("upd").onclick = () => loadData(true);
+  }, parseQuery2 = function(raw) {
+    let s = " " + low(raw).replace(/[„“"']/g, " ") + " ";
+    let ent = "";
+    s = s.replace(/\s(вх\.?|вход)\s*([а-я]|\d{1,2})(?=[\s,.]|$)/, (m, a, b) => {
+      ent = b;
+      return " ";
+    });
+    s = s.replace(/\s(ет\.?|етаж|ап\.?|апартамент)\s*\d+/g, " ");
+    s = s.replace(/(^|\s)(гр\.?\s*)?софия(?=\s|,|$)/g, " ").replace(/(^|\s)(ж\.?\s*к\.?|жк|кв\.?|квартал|ж\.?\s*г\.?)(?=\s|\d|$)/g, " ");
+    let block = "";
+    s = s.replace(/(^|\s)(бл\.?|блок)\s*(\d+[а-я]?(?:-\d+)?)/, (m, a, b, c) => {
+      block = c;
+      return " ";
+    });
+    let rest = s;
+    if (!block) {
+      const toks = s.split(/[\s,\-\/]+/).filter(Boolean);
+      let bi = -1;
+      for (let i = toks.length - 1; i >= 0; i--) {
+        if (/^\d+[а-я]?$/.test(toks[i])) {
+          bi = i;
+          break;
+        }
+      }
+      if (bi >= 0) {
+        const others = toks.filter((_, i) => i !== bi);
+        const cand = others.join(" ");
+        const asPlace = splitKey2(cand + " " + toks[bi]);
+        const onlyQuarter = others.length && !others.some((t) => /\d/.test(t)) && [...PLACES.values()].some((P) => placeMatch2(P, asPlace.L, asPlace.R) >= 0);
+        if (onlyQuarter) {
+          rest = cand + " " + toks[bi];
+        } else {
+          block = toks[bi];
+          rest = cand;
+        }
+      }
+    }
+    const k = splitKey2(rest);
+    return { qL: k.L, qR: k.R, block, ent };
+  }, placeMatch2 = function(P, L2, R) {
+    if (!L2 && !R) return 0;
+    let sc = -1;
+    if (L2) {
+      if (P.L === L2) sc = 4;
+      else if (P.L.startsWith(L2)) sc = 2;
+      else if (P.I.startsWith(L2) && L2.length >= 2) sc = 2;
+      else if (L2.length >= 4 && P.L.includes(L2)) sc = 1;
+      else return -1;
+    } else sc = 0;
+    if (R) {
+      if (P.R === R) sc += 4;
+      else return -1;
+    } else if (!P.R) sc += 1;
+    return sc;
+  }, search2 = function(raw) {
+    const q = parseQuery2(raw);
+    if (!q.qL && !q.qR && !q.block) return { q, items: [] };
+    const pm = /* @__PURE__ */ new Map();
+    for (const [name, P] of PLACES) {
+      const s = placeMatch2(P, q.qL, q.qR);
+      if (s >= 0) pm.set(name, s);
+    }
+    const items = [];
+    if (q.block) {
+      const bk = q.block;
+      const scoreNum = (n) => n === bk ? 10 : n.startsWith(bk) && /^[а-я]/.test(n.slice(bk.length)) ? 5 : -1;
+      for (const b of BL) {
+        const ps = pm.get(b.p);
+        if (ps == null) continue;
+        const ns = scoreNum(b.nk);
+        if (ns < 0) continue;
+        items.push({ b, s: ns + ps });
+      }
+      if (!items.length && (q.qL || q.qR)) {
+        for (const b of BL) {
+          const P = PLACES.get(b.p);
+          if (placeMatch2(P, q.qL, "") < 0) continue;
+          const ns = scoreNum(b.nk);
+          if (ns < 0) continue;
+          items.push({ b, s: ns - 3, far: 1 });
+        }
+      }
+      if (!items.length && (q.qL || q.qR)) {
+        for (const b of BL) {
+          if (b.nk === bk) items.push({ b, s: 0, far: 2 });
+        }
+      }
+    } else {
+      for (const b of BL) {
+        const ps = pm.get(b.p);
+        if (ps == null) continue;
+        items.push({ b, s: ps });
+      }
+    }
+    items.sort((a, b) => b.s - a.s || a.b.p.localeCompare(b.b.p, "bg", { numeric: true }) || numCmp(a.b.nk, b.b.nk));
+    return { q, items: items.slice(0, 400) };
+  }, drawLabels2 = function() {
+    labels.clearLayers();
+    if (map.getZoom() < 17) return;
+    const bb = map.getBounds().pad(0.1);
+    let n = 0;
+    for (const b of BL) {
+      if (!bb.contains([b.lat, b.lon])) continue;
+      if (++n > 600) break;
+      L.marker([b.lat, b.lon], { icon: L.divIcon({ className: "", html: '<span class="blbl'.concat(b.src !== "osm" ? " c" : "", '">').concat(esc(b.n), "</span>"), iconSize: [0, 0] }), keyboard: false }).on("click", () => select2(b, "")).addTo(labels);
+    }
+  }, select2 = function(b, ent) {
+    cur = b;
+    target = { lat: b.lat, lon: b.lon, label: "центъра на сградата" };
+    ents = [];
+    selLayer.clearLayers();
+    L.marker([b.lat, b.lon], { icon: L.divIcon({ className: "", html: '<div class="pin"></div>', iconSize: [22, 22], iconAnchor: [11, 26] }) }).addTo(selLayer);
+    map.flyTo([b.lat, b.lon], Math.max(map.getZoom(), 18), { duration: 0.6 });
+    renderSel2(ent);
+    setTimeout(() => map.invalidateSize(), 50);
+    if (b.t && b.id) loadDetail(b, ent);
+    else if (ent) renderSel2(ent);
+  }, entIcon2 = function(en, on) {
+    return L.divIcon({ className: "", html: '<span class="elbl'.concat(on ? " on" : "", '">').concat(esc(en.label), "</span>"), iconSize: [0, 0] });
+  }, pickEnt2 = function(en) {
+    for (const e of ents) e.m && e.m.setIcon(entIcon2(e, e === en));
+    target = { lat: en.lat, lon: en.lon, label: "вход " + en.label };
+    renderSel2();
+    map.panTo([en.lat, en.lon]);
+  }, renderSel2 = function(entWanted) {
+    const b = cur;
+    if (!b) {
+      $("sel").innerHTML = "";
+      return;
+    }
+    const g = "https://www.google.com/maps/dir/?api=1&destination=".concat(target.lat, ",").concat(target.lon, "&travelmode=driving");
+    const w = "https://waze.com/ul?ll=".concat(target.lat, ",").concat(target.lon, "&navigate=yes");
+    const entHtml = ents.length ? '<div class="ents">'.concat(ents.map((e, i) => '<button class="ent'.concat(target.label === "вход " + e.label ? " on" : "", '" data-i="').concat(i, '">вх. ').concat(esc(e.label), "</button>")).join(""), "</div>") : entWanted ? '<div class="tgt">Вход '.concat(esc(entWanted.toUpperCase()), " не е отбелязан на картата – води до сградата.</div>") : "";
+    $("sel").innerHTML = '<div class="card"><h2>'.concat(esc(b.p), ", бл. ").concat(esc(b.n), '</h2><div class="sub">').concat(b.lv ? b.lv + " етажа · " : "").concat(b.src === "osm" ? "OpenStreetMap" : b.src === "fix" ? "позиция коригирана ръчно" : "добавен ръчно", "</div>").concat(entHtml, '\n  <div class="nav"><a class="g" href="').concat(g, '" target="_blank" rel="noopener">Google Maps</a><a class="w" href="').concat(w, '" target="_blank" rel="noopener">Waze</a></div>\n  <div class="tgt">Навигация до ').concat(esc(target.label), " · ").concat(target.lat.toFixed(5), ", ").concat(target.lon.toFixed(5), '</div>\n  <div class="row2"><button class="btn" id="cpy">Копирай координати</button><button class="btn" id="fix">').concat(fixMode ? "Цъкни на картата…" : "Грешно място? Премести", "</button></div></div>");
+    $("sel").querySelectorAll(".ent").forEach((x) => x.onclick = () => pickEnt2(ents[+x.dataset.i]));
+    $("cpy").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText("".concat(target.lat.toFixed(6), ", ").concat(target.lon.toFixed(6)));
+        toast2("Координатите са копирани");
+      } catch (e) {
+        toast2("".concat(target.lat.toFixed(6), ", ").concat(target.lon.toFixed(6)));
+      }
+    };
+    $("fix").onclick = () => {
+      fixMode = !fixMode;
+      addMode = false;
+      document.body.classList.toggle("addmode", fixMode);
+      renderSel2();
+      if (fixMode) toast2("Цъкни на точното място на блока");
+    };
+  }, runSearch2 = function() {
+    setTimeout(() => map.invalidateSize(), 50);
+    const v = $("q").value.trim();
+    if (!v) {
+      $("res").innerHTML = "";
+      $("resH").hidden = true;
+      $("helpBox").hidden = false;
+      return;
+    }
+    $("helpBox").hidden = true;
+    const { q, items } = search2(v);
+    last = items;
+    act = 0;
+    const far = items.length && items[0].far;
+    $("resH").hidden = false;
+    $("resH").innerHTML = !items.length ? "Няма намерен блок. Провери квартала или добави блока ръчно." : far === 1 ? "Няма точно съвпадение в тази част – ето същия номер в близки квартали:" : far === 2 ? "Няма такъв блок в този квартал – ето блоковете с този номер другаде:" : "Резултати: ".concat(items.length).concat(items.length >= 400 ? "+" : "");
+    $("res").innerHTML = items.map((it, i) => '<li data-i="'.concat(i, '" class="').concat(i === 0 ? "act" : "", '"><span><span class="n">бл. ').concat(esc(it.b.n), '</span> <span class="m">').concat(esc(it.b.p), '</span></span><span class="m">').concat(it.b.lv ? it.b.lv + " ет." : "").concat(it.b.src !== "osm" ? " ✎" : "", "</span></li>")).join("");
+    return { q, items };
+  }, nearest2 = function(lat, lon) {
+    let best = null, bd = 1e9;
+    const k = Math.cos(lat * Math.PI / 180);
+    for (const b of BL) {
+      const d = (b.lat - lat) ** 2 + ((b.lon - lon) * k) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = b;
+      }
+    }
+    return { b: best, m: Math.sqrt(bd) * 111320 };
+  }, saveCustom2 = function(c) {
+    const a = (store.get(CUSTOM_KEY) || []).filter((x) => !(low(x.p) === low(c.p) && cleanNum2(x.n) === cleanNum2(c.n)));
+    a.push(c);
+    if (!store.set(CUSTOM_KEY, a)) toast2("Браузърът не позволява запис");
+    const cc = store.get(CACHE_KEY);
+    build2(cc ? cc.rows : BL.filter((b) => b.src === "osm").map((b) => [b.p, b.n, b.lat, b.lon, b.lv, b.t, b.id]));
+    drawLabels2();
+    if (cc) status2(cc.t);
+  }, showAddForm2 = function(lat, lon) {
+    $("formBox").innerHTML = '<form class="form" id="af"><b>Нов блок · '.concat(lat.toFixed(5), ", ").concat(lon.toFixed(5), '</b><input id="ap" placeholder="Квартал, напр. Младост 1" list="plist" required><input id="an" placeholder="Номер на блока, напр. 79А" required><div class="row2"><button class="btn" type="submit">Запази</button><button class="btn" type="button" id="ac">Отказ</button></div></form>');
+    $("ap").focus();
+    $("ac").onclick = () => {
+      $("formBox").innerHTML = "";
+      addMode = false;
+      document.body.classList.remove("addmode");
+      $("addBtn").textContent = "+ Добави липсващ блок";
+    };
+    $("af").onsubmit = (e) => {
+      e.preventDefault();
+      const p = cleanPlace2($("ap").value), n = $("an").value.replace(/^\s*(бл\.?|блок)\s*/i, "").trim().toUpperCase();
+      if (!p || !n) return;
+      saveCustom2({ p, n, lat: +lat.toFixed(6), lon: +lon.toFixed(6) });
+      $("ac").onclick();
+      toast2("Блокът е добавен");
+    };
+  };
+  var toast = toast2, translit = translit2, cleanPlace = cleanPlace2, cleanNum = cleanNum2, splitKey = splitKey2, initials = initials2, overpassQuery = overpassQuery2, rowsFromOsm = rowsFromOsm2, build = build2, mk = mk2, status = status2, parseQuery = parseQuery2, placeMatch = placeMatch2, search = search2, drawLabels = drawLabels2, select = select2, entIcon = entIcon2, pickEnt = pickEnt2, renderSel = renderSel2, runSearch = runSearch2, nearest = nearest2, saveCustom = saveCustom2, showAddForm = showAddForm2;
+  const BBOX = "42.58,23.15,42.80,23.50";
+  const SERVERS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+  const CACHE_KEY = "blokove_sofia_v1", CUSTOM_KEY = "blokove_custom_v1", MAX_AGE = 30 * 864e5;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const store = { get(k) {
+    try {
+      return JSON.parse(localStorage.getItem(k));
+    } catch (e) {
+      return null;
+    }
+  }, set(k, v) {
+    try {
+      localStorage.setItem(k, JSON.stringify(v));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  } };
+  const TR = [["sht", "щ"], ["sh", "ш"], ["ch", "ч"], ["zh", "ж"], ["ts", "ц"], ["yu", "ю"], ["ya", "я"], ["a", "а"], ["b", "б"], ["v", "в"], ["g", "г"], ["d", "д"], ["e", "е"], ["z", "з"], ["i", "и"], ["j", "й"], ["k", "к"], ["l", "л"], ["m", "м"], ["n", "н"], ["o", "о"], ["p", "п"], ["r", "р"], ["s", "с"], ["t", "т"], ["u", "у"], ["f", "ф"], ["h", "х"], ["c", "ц"], ["y", "ъ"], ["w", "в"], ["x", "кс"], ["q", "я"]];
+  const low = (s) => translit2(String(s).toLowerCase().replace(/ё/g, "е"));
+  let BL = [], PLACES = /* @__PURE__ */ new Map();
+  async function overpass(q, ms = 9e4) {
+    let last2;
+    for (const s of [...SERVERS, SERVERS[0]]) {
+      const ac = new AbortController();
+      const to = setTimeout(() => ac.abort(), ms);
+      try {
+        const r = await fetch(s, { method: "POST", signal: ac.signal, headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(q) });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const j = await r.json();
+        if (!j || !Array.isArray(j.elements)) throw new Error("лош отговор");
+        return j;
+      } catch (e) {
+        last2 = e;
+      } finally {
+        clearTimeout(to);
+      }
+    }
+    throw last2;
+  }
+  async function fetchSnapshot() {
+    const ac = new AbortController();
+    const to = setTimeout(() => ac.abort(), 2e4);
+    let r;
+    try {
+      r = await fetch("data.json", { cache: "no-cache", signal: ac.signal });
+    } finally {
+      clearTimeout(to);
+    }
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    if (!j || !Array.isArray(j.rows) || j.rows.length < 500) throw new Error("празен data.json");
+    return j;
+  }
+  async function loadData(force) {
+    const c = store.get(CACHE_KEY);
+    if (c && c.rows && !force) {
+      build2(c.rows);
+      status2(c.t);
+    }
+    try {
+      const j = await fetchSnapshot();
+      if (force || !c || !c.rows || j.t > c.t) {
+        store.set(CACHE_KEY, { t: j.t, rows: j.rows });
+        build2(j.rows);
+        status2(j.t);
+        runSearch2();
+        drawLabels2();
+        if (force) toast2("Данните са обновени (" + j.rows.length + " сгради)");
+      }
+      if (!force || Date.now() - j.t < 7 * 864e5) return;
+    } catch (e) {
+    }
+    if (c && c.rows && !force && Date.now() - c.t < MAX_AGE) return;
+    const t0 = Date.now();
+    const tick = setInterval(() => {
+      $("st").innerHTML = "Тегля блоковете от OpenStreetMap… ".concat(Math.round((Date.now() - t0) / 1e3), " сек. (до 30–60 сек.)");
+    }, 500);
+    try {
+      const j = await overpass(overpassQuery2());
+      const rows = rowsFromOsm2(j);
+      if (rows.length < 500) throw new Error("твърде малко данни (" + rows.length + ")");
+      const t = Date.now();
+      store.set(CACHE_KEY, { t, rows });
+      build2(rows);
+      status2(t);
+      toast2("Заредени " + rows.length + " сгради");
+      runSearch2();
+      drawLabels2();
+    } catch (e) {
+      const cc = store.get(CACHE_KEY);
+      if (BL.length) {
+        status2(cc ? cc.t : Date.now(), "Обновяването не успя, ползвам запазените данни.");
+      } else {
+        $("st").innerHTML = '<span class="warn">Не успях да заредя данните ('.concat(esc(e.message), '). Провери интернета.</span> <button class="lnk" id="retry">Опитай пак</button>');
+        $("retry").onclick = () => loadData(true);
+      }
+    } finally {
+      clearInterval(tick);
     }
   }
-  const k=splitKey(rest);
-  return{qL:k.L,qR:k.R,block,ent};
-}
-function placeMatch(P,L,R){ // -1 няма; по-голямо = по-добро
-  if(!L&&!R)return 0;
-  let sc=-1;
-  if(L){if(P.L===L)sc=4;else if(P.L.startsWith(L))sc=2;else if(P.I.startsWith(L)&&L.length>=2)sc=2;else if(L.length>=4&&P.L.includes(L))sc=1;else return -1}
-  else sc=0;
-  if(R){if(P.R===R)sc+=4;else return -1}else if(!P.R)sc+=1;
-  return sc;
-}
-const numCmp=(a,b)=>a.localeCompare(b,'bg',{numeric:true});
-
-function search(raw){
-  const q=parseQuery(raw);
-  if(!q.qL&&!q.qR&&!q.block)return{q,items:[]};
-  const pm=new Map();for(const[name,P]of PLACES){const s=placeMatch(P,q.qL,q.qR);if(s>=0)pm.set(name,s)}
-  const items=[];
-  if(q.block){
-    const bk=q.block;
-    const scoreNum=n=>n===bk?10:(n.startsWith(bk)&&/^[а-я]/.test(n.slice(bk.length))?5:-1);
-    for(const b of BL){const ps=pm.get(b.p);if(ps==null)continue;const ns=scoreNum(b.nk);if(ns<0)continue;items.push({b,s:ns+ps})}
-    if(!items.length&&(q.qL||q.qR)){ // същото име, друга част (напр. „Люлин“ без номер)
-      for(const b of BL){const P=PLACES.get(b.p);if(placeMatch(P,q.qL,'')<0)continue;const ns=scoreNum(b.nk);if(ns<0)continue;items.push({b,s:ns-3,far:1})}
-    }
-    if(!items.length&&(q.qL||q.qR)){for(const b of BL){if(b.nk===bk)items.push({b,s:0,far:2})}}
-  }else{
-    for(const b of BL){const ps=pm.get(b.p);if(ps==null)continue;items.push({b,s:ps})}
+  const numCmp = (a, b) => a.localeCompare(b, "bg", { numeric: true });
+  const map = L.map("map", { zoomControl: true }).setView([42.6977, 23.3219], 12);
+  const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
+  const BASES = {
+    "Карта": L.tileLayer(ESRI + "World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 19, attribution: "Подложка © Esri, HERE, Garmin, © OpenStreetMap" }),
+    "Сателит": L.layerGroup([L.tileLayer(ESRI + "World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 19, attribution: "Сателит © Esri, Maxar, Earthstar Geographics" }), L.tileLayer(ESRI + "Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 19 })]),
+    "OpenStreetMap": L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 20, maxNativeZoom: 19, attribution: "© OpenStreetMap" })
+  };
+  let baseName = "Карта";
+  try {
+    const b = localStorage.getItem("blokove_base");
+    if (b && BASES[b]) baseName = b;
+  } catch (e) {
   }
-  items.sort((a,b)=>b.s-a.s||a.b.p.localeCompare(b.b.p,'bg',{numeric:true})||numCmp(a.b.nk,b.b.nk));
-  return{q,items:items.slice(0,400)};
-}
-
-/* ---------- карта ---------- */
-const map=L.map('map',{zoomControl:true}).setView([42.6977,23.3219],12);
-const ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
-const BASES={
-  'Карта':L.tileLayer(ESRI+'World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Подложка © Esri, HERE, Garmin, © OpenStreetMap'}),
-  'Сателит':L.layerGroup([L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Сателит © Esri, Maxar, Earthstar Geographics'}),L.tileLayer(ESRI+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19})]),
-  'OpenStreetMap':L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© OpenStreetMap'})
-};
-let baseName='Карта';try{const b=localStorage.getItem('blokove_base');if(b&&BASES[b])baseName=b}catch(e){}
-BASES[baseName].addTo(map);
-L.control.layers(BASES,null,{position:'topright',collapsed:matchMedia('(max-width:760px)').matches}).addTo(map);
-map.on('baselayerchange',e=>{try{localStorage.setItem('blokove_base',e.name)}catch(x){}});
-const labels=L.layerGroup().addTo(map),selLayer=L.layerGroup().addTo(map);
-function drawLabels(){labels.clearLayers();if(map.getZoom()<17)return;const bb=map.getBounds().pad(.1);let n=0;
-  for(const b of BL){if(!bb.contains([b.lat,b.lon]))continue;if(++n>600)break;
-    L.marker([b.lat,b.lon],{icon:L.divIcon({className:'',html:`<span class="blbl${b.src!=='osm'?' c':''}">${esc(b.n)}</span>`,iconSize:[0,0]}),keyboard:false}).on('click',()=>select(b,'')).addTo(labels)}}
-map.on('moveend zoomend',drawLabels);
-
-let cur=null,target=null,ents=[],addMode=false,fixMode=false;
-function select(b,ent){
-  cur=b;target={lat:b.lat,lon:b.lon,label:'центъра на сградата'};ents=[];
-  selLayer.clearLayers();
-  L.marker([b.lat,b.lon],{icon:L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[22,22],iconAnchor:[11,26]})}).addTo(selLayer);
-  map.flyTo([b.lat,b.lon],Math.max(map.getZoom(),18),{duration:.6});
-  renderSel(ent);setTimeout(()=>map.invalidateSize(),50);
-  if(b.t&&b.id)loadDetail(b,ent);else if(ent)renderSel(ent);
-}
-async function loadDetail(b,ent){
-  const T=b.t==='w'?'way':'relation';
-  const q=`[out:json][timeout:25];${T}(${b.id});out geom;${T==='way'?'node(w)["entrance"];':'way(r);node(w)["entrance"];'}out;`;
-  try{const j=await overpass(q,12000);if(cur!==b)return;
-    for(const e of j.elements){
-      if(e.type==='way'&&e.geometry)L.polygon(e.geometry.map(g=>[g.lat,g.lon]),{color:'#c8261b',weight:3,fillOpacity:.15}).addTo(selLayer);
-      if(e.type==='relation'&&e.members)for(const m of e.members)if(m.geometry)L.polyline(m.geometry.map(g=>[g.lat,g.lon]),{color:'#c8261b',weight:3}).addTo(selLayer);
+  BASES[baseName].addTo(map);
+  L.control.layers(BASES, null, { position: "topright", collapsed: matchMedia("(max-width:760px)").matches }).addTo(map);
+  map.on("baselayerchange", (e) => {
+    try {
+      localStorage.setItem("blokove_base", e.name);
+    } catch (x) {
     }
-    ents=j.elements.filter(e=>e.type==='node').map(e=>{const t=e.tags||{};return{lat:e.lat,lon:e.lon,label:(t.ref||t['addr:unit']||t['addr:door']||t.name||(t.entrance==='main'?'главен':'вход')).trim()}});
-    ents.sort((a,b)=>numCmp(low(a.label),low(b.label)));
-    for(const en of ents){en.m=L.marker([en.lat,en.lon],{icon:entIcon(en,false),keyboard:false}).on('click',()=>pickEnt(en)).addTo(selLayer)}
-    renderSel(ent);
-    if(ent){const m=ents.find(x=>low(x.label)===low(ent));if(m)pickEnt(m)}
-  }catch(e){/* без детайли – центърът стига */}
-}
-function entIcon(en,on){return L.divIcon({className:'',html:`<span class="elbl${on?' on':''}">${esc(en.label)}</span>`,iconSize:[0,0]})}
-function pickEnt(en){for(const e of ents)e.m&&e.m.setIcon(entIcon(e,e===en));target={lat:en.lat,lon:en.lon,label:'вход '+en.label};renderSel();map.panTo([en.lat,en.lon])}
-
-function renderSel(entWanted){
-  const b=cur;if(!b){$('sel').innerHTML='';return}
-  const g=`https://www.google.com/maps/dir/?api=1&destination=${target.lat},${target.lon}&travelmode=driving`;
-  const w=`https://waze.com/ul?ll=${target.lat},${target.lon}&navigate=yes`;
-  const entHtml=ents.length?`<div class="ents">${ents.map((e,i)=>`<button class="ent${target.label==='вход '+e.label?' on':''}" data-i="${i}">вх. ${esc(e.label)}</button>`).join('')}</div>`:(entWanted?`<div class="tgt">Вход ${esc(entWanted.toUpperCase())} не е отбелязан на картата – води до сградата.</div>`:'');
-  $('sel').innerHTML=`<div class="card"><h2>${esc(b.p)}, бл. ${esc(b.n)}</h2><div class="sub">${b.lv?b.lv+' етажа · ':''}${b.src==='osm'?'OpenStreetMap':b.src==='fix'?'позиция коригирана ръчно':'добавен ръчно'}</div>${entHtml}
-  <div class="nav"><a class="g" href="${g}" target="_blank" rel="noopener">Google Maps</a><a class="w" href="${w}" target="_blank" rel="noopener">Waze</a></div>
-  <div class="tgt">Навигация до ${esc(target.label)} · ${target.lat.toFixed(5)}, ${target.lon.toFixed(5)}</div>
-  <div class="row2"><button class="btn" id="cpy">Копирай координати</button><button class="btn" id="fix">${fixMode?'Цъкни на картата…':'Грешно място? Премести'}</button></div></div>`;
-  $('sel').querySelectorAll('.ent').forEach(x=>x.onclick=()=>pickEnt(ents[+x.dataset.i]));
-  $('cpy').onclick=async()=>{try{await navigator.clipboard.writeText(`${target.lat.toFixed(6)}, ${target.lon.toFixed(6)}`);toast('Координатите са копирани')}catch(e){toast(`${target.lat.toFixed(6)}, ${target.lon.toFixed(6)}`)}};
-  $('fix').onclick=()=>{fixMode=!fixMode;addMode=false;document.body.classList.toggle('addmode',fixMode);renderSel();if(fixMode)toast('Цъкни на точното място на блока')};
-}
-
-/* ---------- търсене UI ---------- */
-let last=[],act=0;
-function runSearch(){
-  setTimeout(()=>map.invalidateSize(),50);
-  const v=$('q').value.trim();
-  if(!v){$('res').innerHTML='';$('resH').hidden=true;$('helpBox').hidden=false;return}
-  $('helpBox').hidden=true;
-  const {q,items}=search(v);last=items;act=0;
-  const far=items.length&&items[0].far;
-  $('resH').hidden=false;
-  $('resH').innerHTML=!items.length?'Няма намерен блок. Провери квартала или добави блока ръчно.':
-    far===1?'Няма точно съвпадение в тази част – ето същия номер в близки квартали:':far===2?'Няма такъв блок в този квартал – ето блоковете с този номер другаде:':`Резултати: ${items.length}${items.length>=400?'+':''}`;
-  $('res').innerHTML=items.map((it,i)=>`<li data-i="${i}" class="${i===0?'act':''}"><span><span class="n">бл. ${esc(it.b.n)}</span> <span class="m">${esc(it.b.p)}</span></span><span class="m">${it.b.lv?it.b.lv+' ет.':''}${it.b.src!=='osm'?' ✎':''}</span></li>`).join('');
-  return {q,items};
-}
-const isMob=()=>matchMedia('(max-width:760px)').matches;
-$('res').onclick=e=>{const li=e.target.closest('li');if(!li)return;const it=last[+li.dataset.i];select(it.b,parseQuery($('q').value).ent);if(isMob()){$('q').blur();$('sel').scrollIntoView({block:'start'})}};
-let deb;$('q').addEventListener('input',()=>{clearTimeout(deb);deb=setTimeout(runSearch,120)});
-$('q').addEventListener('keydown',e=>{
-  if(e.key==='Enter'){e.preventDefault();runSearch();if(last[act]){select(last[act].b,parseQuery($('q').value).ent);if(isMob()){$('q').blur();$('sel').scrollIntoView({block:'start'})}}}
-  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();act=Math.max(0,Math.min(last.length-1,act+(e.key==='ArrowDown'?1:-1)));$('res').querySelectorAll('li').forEach((li,i)=>li.classList.toggle('act',i===act));$('res').children[act]?.scrollIntoView({block:'nearest'})}
-});
-$('clr').onclick=()=>{$('q').value='';runSearch();$('q').focus()};
-
-/* ---------- клик по картата ---------- */
-function nearest(lat,lon){let best=null,bd=1e9;const k=Math.cos(lat*Math.PI/180);for(const b of BL){const d=((b.lat-lat)**2+((b.lon-lon)*k)**2);if(d<bd){bd=d;best=b}}return{b:best,m:Math.sqrt(bd)*111320}}
-map.on('click',e=>{
-  const{lat,lng}=e.latlng;
-  if(fixMode&&cur){saveCustom({p:cur.p,n:cur.n,lat:+lat.toFixed(6),lon:+lng.toFixed(6)});fixMode=false;document.body.classList.remove('addmode');toast('Позицията е запазена');const k=low(cur.p)+'|'+cur.nk;const nb=BL.find(b=>low(b.p)+'|'+b.nk===k);if(nb)select(nb,'');return}
-  if(addMode){showAddForm(lat,lng);return}
-  const r=nearest(lat,lng);if(r.b&&r.m<60)select(r.b,'');
-});
-
-/* ---------- ръчни корекции ---------- */
-function saveCustom(c){const a=(store.get(CUSTOM_KEY)||[]).filter(x=>!(low(x.p)===low(c.p)&&cleanNum(x.n)===cleanNum(c.n)));a.push(c);if(!store.set(CUSTOM_KEY,a))toast('Браузърът не позволява запис');const cc=store.get(CACHE_KEY);build(cc?cc.rows:BL.filter(b=>b.src==='osm').map(b=>[b.p,b.n,b.lat,b.lon,b.lv,b.t,b.id]));drawLabels();if(cc)status(cc.t)}
-$('addBtn').onclick=()=>{addMode=!addMode;fixMode=false;document.body.classList.toggle('addmode',addMode);$('addBtn').textContent=addMode?'Цъкни на картата… (отказ)':'+ Добави липсващ блок';if(!addMode)$('formBox').innerHTML='';else toast('Цъкни на мястото на блока')};
-function showAddForm(lat,lon){
-  $('formBox').innerHTML=`<form class="form" id="af"><b>Нов блок · ${lat.toFixed(5)}, ${lon.toFixed(5)}</b><input id="ap" placeholder="Квартал, напр. Младост 1" list="plist" required><input id="an" placeholder="Номер на блока, напр. 79А" required><div class="row2"><button class="btn" type="submit">Запази</button><button class="btn" type="button" id="ac">Отказ</button></div></form>`;
-  $('ap').focus();
-  $('ac').onclick=()=>{$('formBox').innerHTML='';addMode=false;document.body.classList.remove('addmode');$('addBtn').textContent='+ Добави липсващ блок'};
-  $('af').onsubmit=e=>{e.preventDefault();const p=cleanPlace($('ap').value),n=$('an').value.replace(/^\s*(бл\.?|блок)\s*/i,'').trim().toUpperCase();if(!p||!n)return;saveCustom({p,n,lat:+lat.toFixed(6),lon:+lon.toFixed(6)});$('ac').onclick();toast('Блокът е добавен')};
-}
-$('expBtn').onclick=()=>{
-  const a=store.get(CUSTOM_KEY)||[];
-  $('formBox').innerHTML=`<div class="form"><b>Корекции (${a.length})</b><div class="help">Копирай текста и го прати на колегите. За да заредиш чужди корекции – постави ги тук и натисни „Зареди“.</div><textarea id="ex">${esc(JSON.stringify(a))}</textarea><div class="row2"><button class="btn" id="exc">Копирай</button><button class="btn" id="exi">Зареди</button></div><button class="lnk" id="exx">Затвори</button></div>`;
-  $('exc').onclick=async()=>{try{await navigator.clipboard.writeText($('ex').value);toast('Копирано')}catch(e){$('ex').select();toast('Маркирах текста – копирай с Cmd/Ctrl+C')}};
-  $('exi').onclick=()=>{try{const inc=JSON.parse($('ex').value);if(!Array.isArray(inc))throw 0;let n=0;for(const c of inc){if(c&&c.p&&c.n&&isFinite(c.lat)&&isFinite(c.lon)){saveCustom({p:String(c.p),n:String(c.n),lat:+c.lat,lon:+c.lon});n++}}toast('Заредени '+n+' корекции');$('expBtn').onclick()}catch(e){toast('Невалиден текст')}};
-  $('exx').onclick=()=>$('formBox').innerHTML='';
-};
-
-loadData(false).then(()=>{drawLabels();const h=decodeURIComponent(location.hash.slice(1));if(h){$('q').value=h;runSearch()}});
-if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){navigator.serviceWorker.register('sw.js').catch(()=>{})}
-window._t={parseQuery,search,splitKey,placeMatch,get BL(){return BL},build};
+  });
+  const labels = L.layerGroup().addTo(map), selLayer = L.layerGroup().addTo(map);
+  map.on("moveend zoomend", drawLabels2);
+  let cur = null, target = null, ents = [], addMode = false, fixMode = false;
+  async function loadDetail(b, ent) {
+    const T = b.t === "w" ? "way" : "relation";
+    const q = "[out:json][timeout:25];".concat(T, "(").concat(b.id, ");out geom;").concat(T === "way" ? 'node(w)["entrance"];' : 'way(r);node(w)["entrance"];', "out;");
+    try {
+      const j = await overpass(q, 12e3);
+      if (cur !== b) return;
+      for (const e of j.elements) {
+        if (e.type === "way" && e.geometry) L.polygon(e.geometry.map((g) => [g.lat, g.lon]), { color: "#c8261b", weight: 3, fillOpacity: 0.15 }).addTo(selLayer);
+        if (e.type === "relation" && e.members) {
+          for (const m of e.members) if (m.geometry) L.polyline(m.geometry.map((g) => [g.lat, g.lon]), { color: "#c8261b", weight: 3 }).addTo(selLayer);
+        }
+      }
+      ents = j.elements.filter((e) => e.type === "node").map((e) => {
+        const t = e.tags || {};
+        return { lat: e.lat, lon: e.lon, label: (t.ref || t["addr:unit"] || t["addr:door"] || t.name || (t.entrance === "main" ? "главен" : "вход")).trim() };
+      });
+      ents.sort((a, b2) => numCmp(low(a.label), low(b2.label)));
+      for (const en of ents) {
+        en.m = L.marker([en.lat, en.lon], { icon: entIcon2(en, false), keyboard: false }).on("click", () => pickEnt2(en)).addTo(selLayer);
+      }
+      renderSel2(ent);
+      if (ent) {
+        const m = ents.find((x) => low(x.label) === low(ent));
+        if (m) pickEnt2(m);
+      }
+    } catch (e) {
+    }
+  }
+  let last = [], act = 0;
+  const isMob = () => matchMedia("(max-width:760px)").matches;
+  $("res").onclick = (e) => {
+    const li = e.target.closest("li");
+    if (!li) return;
+    const it = last[+li.dataset.i];
+    select2(it.b, parseQuery2($("q").value).ent);
+    if (isMob()) {
+      $("q").blur();
+      $("sel").scrollIntoView({ block: "start" });
+    }
+  };
+  let deb;
+  $("q").addEventListener("input", () => {
+    clearTimeout(deb);
+    deb = setTimeout(runSearch2, 120);
+  });
+  $("q").addEventListener("keydown", (e) => {
+    var _a;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      runSearch2();
+      if (last[act]) {
+        select2(last[act].b, parseQuery2($("q").value).ent);
+        if (isMob()) {
+          $("q").blur();
+          $("sel").scrollIntoView({ block: "start" });
+        }
+      }
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      act = Math.max(0, Math.min(last.length - 1, act + (e.key === "ArrowDown" ? 1 : -1)));
+      $("res").querySelectorAll("li").forEach((li, i) => li.classList.toggle("act", i === act));
+      (_a = $("res").children[act]) == null ? void 0 : _a.scrollIntoView({ block: "nearest" });
+    }
+  });
+  $("clr").onclick = () => {
+    $("q").value = "";
+    runSearch2();
+    $("q").focus();
+  };
+  map.on("click", (e) => {
+    const { lat, lng } = e.latlng;
+    if (fixMode && cur) {
+      saveCustom2({ p: cur.p, n: cur.n, lat: +lat.toFixed(6), lon: +lng.toFixed(6) });
+      fixMode = false;
+      document.body.classList.remove("addmode");
+      toast2("Позицията е запазена");
+      const k = low(cur.p) + "|" + cur.nk;
+      const nb = BL.find((b) => low(b.p) + "|" + b.nk === k);
+      if (nb) select2(nb, "");
+      return;
+    }
+    if (addMode) {
+      showAddForm2(lat, lng);
+      return;
+    }
+    const r = nearest2(lat, lng);
+    if (r.b && r.m < 60) select2(r.b, "");
+  });
+  $("addBtn").onclick = () => {
+    addMode = !addMode;
+    fixMode = false;
+    document.body.classList.toggle("addmode", addMode);
+    $("addBtn").textContent = addMode ? "Цъкни на картата… (отказ)" : "+ Добави липсващ блок";
+    if (!addMode) $("formBox").innerHTML = "";
+    else toast2("Цъкни на мястото на блока");
+  };
+  $("expBtn").onclick = () => {
+    const a = store.get(CUSTOM_KEY) || [];
+    $("formBox").innerHTML = '<div class="form"><b>Корекции ('.concat(a.length, ')</b><div class="help">Копирай текста и го прати на колегите. За да заредиш чужди корекции – постави ги тук и натисни „Зареди“.</div><textarea id="ex">').concat(esc(JSON.stringify(a)), '</textarea><div class="row2"><button class="btn" id="exc">Копирай</button><button class="btn" id="exi">Зареди</button></div><button class="lnk" id="exx">Затвори</button></div>');
+    $("exc").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText($("ex").value);
+        toast2("Копирано");
+      } catch (e) {
+        $("ex").select();
+        toast2("Маркирах текста – копирай с Cmd/Ctrl+C");
+      }
+    };
+    $("exi").onclick = () => {
+      try {
+        const inc = JSON.parse($("ex").value);
+        if (!Array.isArray(inc)) throw 0;
+        let n = 0;
+        for (const c of inc) {
+          if (c && c.p && c.n && isFinite(c.lat) && isFinite(c.lon)) {
+            saveCustom2({ p: String(c.p), n: String(c.n), lat: +c.lat, lon: +c.lon });
+            n++;
+          }
+        }
+        toast2("Заредени " + n + " корекции");
+        $("expBtn").onclick();
+      } catch (e) {
+        toast2("Невалиден текст");
+      }
+    };
+    $("exx").onclick = () => $("formBox").innerHTML = "";
+  };
+  loadData(false).then(() => {
+    drawLabels2();
+    const h = decodeURIComponent(location.hash.slice(1));
+    if (h) {
+      $("q").value = h;
+      runSearch2();
+    }
+  });
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    navigator.serviceWorker.register("sw.js").catch(() => {
+    });
+  }
+  window._t = { parseQuery: parseQuery2, search: search2, splitKey: splitKey2, placeMatch: placeMatch2, get BL() {
+    return BL;
+  }, build: build2 };
 }
 </script>
 </body>
