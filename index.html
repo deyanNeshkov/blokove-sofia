@@ -27,7 +27,7 @@ header h1{font-size:18px;margin:0;white-space:nowrap;letter-spacing:.2px}
 main{display:grid;grid-template-columns:380px minmax(0,1fr);min-height:0}
 aside{background:var(--panel);border-right:1px solid var(--line);overflow:auto;padding:12px 14px calc(20px + env(safe-area-inset-bottom))}
 #map{min-height:0;background:#ddd}
-@media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}aside{order:2;max-height:48dvh;border-right:0;border-top:2px solid var(--line)}header h1{font-size:16px}}
+@media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}aside{max-height:46vh;max-height:46dvh;border-right:0;border-bottom:2px solid var(--line);padding-bottom:12px}header h1{font-size:16px}header{gap:8px}}
 .status{font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 .status b{color:var(--ink)}
 button{font:inherit;cursor:pointer}
@@ -70,7 +70,7 @@ textarea{font-size:12px;height:110px;font-family:ui-monospace,Menlo,monospace}
 <body>
 <header>
   <h1>🚒 Блокове София</h1>
-  <div class="sw"><input id="q" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="напр. младост 1 бл 79 вх б" enterkeyhint="search"><button id="clr" title="Изчисти" aria-label="Изчисти">×</button></div>
+  <div class="sw"><input id="q" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="напр. младост 1 бл 79 вх б" enterkeyhint="search"><button id="clr" title="Изчисти" aria-label="Изчисти">×</button></div>
   <datalist id="plist"></datalist>
 </header>
 <main>
@@ -217,7 +217,7 @@ const BASES={
 };
 let baseName='Карта';try{const b=localStorage.getItem('blokove_base');if(b&&BASES[b])baseName=b}catch(e){}
 BASES[baseName].addTo(map);
-L.control.layers(BASES,null,{position:'topright',collapsed:false}).addTo(map);
+L.control.layers(BASES,null,{position:'topright',collapsed:matchMedia('(max-width:760px)').matches}).addTo(map);
 map.on('baselayerchange',e=>{try{localStorage.setItem('blokove_base',e.name)}catch(x){}});
 const labels=L.layerGroup().addTo(map),selLayer=L.layerGroup().addTo(map);
 function drawLabels(){labels.clearLayers();if(map.getZoom()<17)return;const bb=map.getBounds().pad(.1);let n=0;
@@ -231,7 +231,7 @@ function select(b,ent){
   selLayer.clearLayers();
   L.marker([b.lat,b.lon],{icon:L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[22,22],iconAnchor:[11,26]})}).addTo(selLayer);
   map.flyTo([b.lat,b.lon],Math.max(map.getZoom(),18),{duration:.6});
-  renderSel(ent);
+  renderSel(ent);setTimeout(()=>map.invalidateSize(),50);
   if(b.t&&b.id)loadDetail(b,ent);else if(ent)renderSel(ent);
 }
 async function loadDetail(b,ent){
@@ -269,6 +269,7 @@ function renderSel(entWanted){
 /* ---------- търсене UI ---------- */
 let last=[],act=0;
 function runSearch(){
+  setTimeout(()=>map.invalidateSize(),50);
   const v=$('q').value.trim();
   if(!v){$('res').innerHTML='';$('resH').hidden=true;$('helpBox').hidden=false;return}
   $('helpBox').hidden=true;
@@ -280,10 +281,11 @@ function runSearch(){
   $('res').innerHTML=items.map((it,i)=>`<li data-i="${i}" class="${i===0?'act':''}"><span><span class="n">бл. ${esc(it.b.n)}</span> <span class="m">${esc(it.b.p)}</span></span><span class="m">${it.b.lv?it.b.lv+' ет.':''}${it.b.src!=='osm'?' ✎':''}</span></li>`).join('');
   return {q,items};
 }
-$('res').onclick=e=>{const li=e.target.closest('li');if(!li)return;const it=last[+li.dataset.i];select(it.b,parseQuery($('q').value).ent)};
+const isMob=()=>matchMedia('(max-width:760px)').matches;
+$('res').onclick=e=>{const li=e.target.closest('li');if(!li)return;const it=last[+li.dataset.i];select(it.b,parseQuery($('q').value).ent);if(isMob()){$('q').blur();$('sel').scrollIntoView({block:'start'})}};
 let deb;$('q').addEventListener('input',()=>{clearTimeout(deb);deb=setTimeout(runSearch,120)});
 $('q').addEventListener('keydown',e=>{
-  if(e.key==='Enter'){e.preventDefault();runSearch();if(last[act]){select(last[act].b,parseQuery($('q').value).ent);if(matchMedia('(max-width:760px)').matches)$('q').blur()}}
+  if(e.key==='Enter'){e.preventDefault();runSearch();if(last[act]){select(last[act].b,parseQuery($('q').value).ent);if(isMob()){$('q').blur();$('sel').scrollIntoView({block:'start'})}}}
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();act=Math.max(0,Math.min(last.length-1,act+(e.key==='ArrowDown'?1:-1)));$('res').querySelectorAll('li').forEach((li,i)=>li.classList.toggle('act',i===act));$('res').children[act]?.scrollIntoView({block:'nearest'})}
 });
 $('clr').onclick=()=>{$('q').value='';runSearch();$('q').focus()};
