@@ -1,5 +1,5 @@
 // Service worker: приложението се отваря и без интернет; данните и картите се кешират при ползване.
-const VER = 'blokove-v3';
+const VER = 'blokove-v4';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'leaflet/leaflet.js', 'leaflet/leaflet.css',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 const TILES = 'blokove-tiles', MAX_TILES = 3000;
@@ -35,8 +35,10 @@ self.addEventListener('fetch', e => {
   }
   if (url.origin !== location.origin) return;
 
-  // Данни и страница: първо от мрежата (за да са свежи), при липса на интернет – от кеша
-  if (url.pathname.endsWith('/data.json') || req.mode === 'navigate' || url.pathname.endsWith('/index.html')) {
+  // data.json не минава през service worker-а (стари iPhone-и висяха); приложението само си го пази
+  if (url.pathname.endsWith('/data.json')) return;
+  // Страница: първо от мрежата, при липса на интернет – от кеша
+  if (req.mode === 'navigate' || url.pathname.endsWith('/index.html')) {
     e.respondWith(fetch(req).then(res => {
       if (res.ok) { const cp = res.clone(); caches.open(VER).then(c => c.put(req.mode === 'navigate' ? 'index.html' : req, cp)); }
       return res;

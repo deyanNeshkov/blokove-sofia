@@ -97,7 +97,8 @@ textarea{font-size:12px;height:110px;font-family:ui-monospace,Menlo,monospace}
 
 <script>
 /* стари браузъри: показвай грешката вместо да виси на „Зареждане…“ */
-window.onerror=function(m,src,l){var e=document.getElementById('st');if(e){e.innerHTML='<span class="warn">Грешка: '+String(m).replace(/</g,'&lt;')+' (ред '+l+'). Обнови iOS/браузъра или прати снимка на това съобщение.</span>';}};
+window.addEventListener&&window.addEventListener('unhandledrejection',function(ev){var r=ev.reason;window.onerror((r&&r.message)||String(r),'',0);});
+window.onerror=function(m,src,l){var e=document.getElementById('st');if(e){e.innerHTML='<span class="warn">Грешка: '+String(m).replace(/</g,'&lt;')+' (ред '+l+') · '+(navigator.userAgent.match(/OS [0-9_]+/)||[''])[0]+'. Прати снимка на това съобщение.</span>';}};
 </script>
 <script src="leaflet/leaflet.js"></script>
 <script>
@@ -435,10 +436,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   async function overpass(q, ms = 9e4) {
     let last2;
     for (const s of [...SERVERS, SERVERS[0]]) {
-      const ac = new AbortController();
-      const to = setTimeout(() => ac.abort(), ms);
+      const ac = typeof AbortController === "function" ? new AbortController() : null;
+      const to = setTimeout(() => ac && ac.abort(), ms);
       try {
-        const r = await fetch(s, { method: "POST", signal: ac.signal, headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(q) });
+        const r = await withTimeout(fetch(s, { method: "POST", signal: ac ? ac.signal : void 0, headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(q) }), ms + 2e3, "OpenStreetMap");
         if (!r.ok) throw new Error("HTTP " + r.status);
         const j = await r.json();
         if (!j || !Array.isArray(j.elements)) throw new Error("лош отговор");
@@ -451,17 +452,14 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     }
     throw last2;
   }
+  function withTimeout(pr, ms, what) {
+    return Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error(what + ": няма отговор за " + Math.round(ms / 1e3) + " сек.")), ms))]);
+  }
   async function fetchSnapshot() {
-    const ac = new AbortController();
-    const to = setTimeout(() => ac.abort(), 2e4);
-    let r;
-    try {
-      r = await fetch("data.json", { cache: "no-cache", signal: ac.signal });
-    } finally {
-      clearTimeout(to);
-    }
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const j = await r.json();
+    const r = await withTimeout(fetch("data.json?v=" + Date.now()), 25e3, "data.json");
+    if (!r.ok) throw new Error("data.json: HTTP " + r.status);
+    const txt = await withTimeout(r.text(), 25e3, "data.json");
+    const j = JSON.parse(txt);
     if (!j || !Array.isArray(j.rows) || j.rows.length < 500) throw new Error("празен data.json");
     return j;
   }
@@ -471,8 +469,14 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       build2(c.rows);
       status2(c.t);
     }
+    let snapErr = "";
+    const t00 = Date.now();
+    const tick0 = BL.length ? 0 : setInterval(() => {
+      $("st").innerHTML = "Тегля данните за блоковете… ".concat(Math.round((Date.now() - t00) / 1e3), " сек.");
+    }, 500);
     try {
       const j = await fetchSnapshot();
+      clearInterval(tick0);
       if (force || !c || !c.rows || j.t > c.t) {
         store.set(CACHE_KEY, { t: j.t, rows: j.rows });
         build2(j.rows);
@@ -483,6 +487,9 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       }
       if (!force || Date.now() - j.t < 7 * 864e5) return;
     } catch (e) {
+      snapErr = e && e.message || String(e);
+    } finally {
+      clearInterval(tick0);
     }
     if (c && c.rows && !force && Date.now() - c.t < MAX_AGE) return;
     const t0 = Date.now();
@@ -505,7 +512,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       if (BL.length) {
         status2(cc ? cc.t : Date.now(), "Обновяването не успя, ползвам запазените данни.");
       } else {
-        $("st").innerHTML = '<span class="warn">Не успях да заредя данните ('.concat(esc(e.message), '). Провери интернета.</span> <button class="lnk" id="retry">Опитай пак</button>');
+        $("st").innerHTML = '<span class="warn">Не успях да заредя данните ('.concat(esc((snapErr ? snapErr + " / " : "") + (e && e.message || e)), '). Провери интернета.</span> <button class="lnk" id="retry">Опитай пак</button>');
         $("retry").onclick = () => loadData(true);
       }
     } finally {
