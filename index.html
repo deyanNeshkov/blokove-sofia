@@ -21,8 +21,12 @@ body{font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:v
 header{background:var(--red);color:#fff;padding:calc(10px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 10px max(14px,env(safe-area-inset-left));display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 header h1{font-size:18px;margin:0;white-space:nowrap;letter-spacing:.2px}
 .sw{position:relative;flex:1;min-width:240px}
-#q{width:100%;font-size:20px;padding:11px 44px 11px 14px;border:0;border-radius:10px;outline:none;color:var(--ink)}
+#q{width:100%;font-size:20px;padding:11px 88px 11px 14px;border:0;border-radius:10px;outline:none;color:var(--ink)}
 #q:focus{box-shadow:0 0 0 3px #ffcdc6}
+#mic{position:absolute;right:46px;top:50%;transform:translateY(-50%);border:0;background:#f3efea;border-radius:50%;width:38px;height:38px;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#7a1d16}
+#mic svg{width:20px;height:20px}
+#mic.on{background:var(--red);color:#fff;animation:mp 1s ease-in-out infinite}
+@keyframes mp{50%{box-shadow:0 0 0 7px rgba(200,38,27,.25)}}
 #clr{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;font-size:22px;color:#999;cursor:pointer;width:36px;height:36px}
 main{display:grid;grid-template-columns:380px minmax(0,1fr);min-height:0}
 aside{background:var(--panel);border-right:1px solid var(--line);overflow:auto;padding:12px 14px calc(20px + env(safe-area-inset-bottom))}
@@ -51,7 +55,7 @@ h3{font-size:13px;color:var(--muted);font-weight:600;margin:16px 0 6px}
 #res .n{font-weight:700;white-space:nowrap}
 #res .m{color:var(--muted);font-size:13px;white-space:nowrap}
 .warn{color:var(--red2);font-size:12px}
-.help{font-size:14px;color:var(--muted)}
+.help{font-size:16px;line-height:1.5;color:#4a4542}
 .help code{background:#f1ede8;padding:1px 5px;border-radius:4px;color:var(--ink)}
 .form{border:1px dashed var(--muted);border-radius:10px;padding:10px;margin-top:8px;display:grid;gap:8px}
 .form input,textarea{font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;width:100%}
@@ -76,13 +80,13 @@ textarea{font-size:12px;height:110px;font-family:ui-monospace,Menlo,monospace}
 .hnav{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.hnav a{display:flex;align-items:center;justify-content:center;min-height:36px;border-radius:8px;font-weight:700;text-decoration:none}
 .hnav a.g{background:#1a73e8;color:#fff}.hnav a.w{background:#33ccff;color:#06283d}
 .htip{font:700 12px system-ui,sans-serif;padding:1px 5px}
-.foot{font-size:11px;color:var(--muted);margin-top:18px}
+.foot{font-size:14px;line-height:1.45;color:var(--muted);margin-top:18px}
 </style>
 </head>
 <body>
 <header>
   <h1>🚒 Блокове София</h1>
-  <div class="sw"><input id="q" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="напр. младост 1 бл 79 вх б" enterkeyhint="search"><button id="clr" title="Изчисти" aria-label="Изчисти">×</button></div>
+  <div class="sw"><input id="q" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="напр. младост 1 бл 79 вх б" enterkeyhint="search"><button id="mic" type="button" title="Търси с глас" aria-label="Търси с глас" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></button><button id="clr" title="Изчисти" aria-label="Изчисти">×</button></div>
   <datalist id="plist"></datalist>
 </header>
 <main>
@@ -95,6 +99,7 @@ textarea{font-size:12px;height:110px;font-family:ui-monospace,Menlo,monospace}
   <div id="helpBox" class="help">
     <p>Пиши както ти е удобно:</p>
     <p><code>младост 1 бл 79</code> · <code>мл1 79</code> · <code>люлин 7 707 вх б</code> · <code>хд 57а</code> · <code>дружба 2 бл. 283</code> · <code>цариградско шосе 125</code> · <code>ул. шипка 10</code> · <code>раковски 120</code> · само <code>79</code> показва всички блокове 79</p>
+    <p>🎤 Бутонът с микрофон търси с глас: кажи напр. „дружба 2 блок 283“ или „булевард витоша 15“.</p>
     <p>Enter отваря първия резултат. С клик върху картата виждаш кой е най-близкият блок. При голямо приближение номерата на блоковете се изписват на картата.</p>
   </div>
   <h3>Ръчни корекции</h3>
@@ -724,6 +729,83 @@ let LAST_ROWS = null;
     };
     $("exx").onclick = () => $("formBox").innerHTML = "";
   };
+  /* ---------- търсене с глас ---------- */
+  const NUMW = { нула: 0, едно: 1, един: 1, една: 1, първи: 1, две: 2, два: 2, втори: 2, три: 3, трети: 3, четири: 4, пет: 5, шест: 6, седем: 7, осем: 8, девет: 9, десет: 10,
+    единадесет: 11, единайсет: 11, дванадесет: 12, дванайсет: 12, тринадесет: 13, тринайсет: 13, четиринадесет: 14, четиринайсет: 14, петнадесет: 15, петнайсет: 15,
+    шестнадесет: 16, шестнайсет: 16, седемнадесет: 17, седемнайсет: 17, осемнадесет: 18, осемнайсет: 18, деветнадесет: 19, деветнайсет: 19,
+    двадесет: 20, двайсет: 20, тридесет: 30, трийсет: 30, четиридесет: 40, четирийсет: 40, петдесет: 50, шестдесет: 60, седемдесет: 70, осемдесет: 80, деветдесет: 90,
+    сто: 100, двеста: 200, триста: 300, четиристотин: 400, петстотин: 500, шестстотин: 600, седемстотин: 700, осемстотин: 800, деветстотин: 900, хиляда: 1000 };
+  const LETW = { а: "а", бе: "б", ве: "в", ге: "г", де: "д", е: "е", же: "ж", зе: "з", и: "и", ка: "к", ел: "л", ем: "м", ен: "н", о: "о", пе: "п" };
+  function voiceNorm(t) {
+    let w = String(t).toLowerCase().replace(/ё/g, "е").replace(/[,.!?;:„“"']/g, " ").replace(/№/g, " ").split(/\s+/).filter(Boolean);
+    const out = [];
+    let num = null, lastPart = 0;
+    const flush = () => { if (num !== null) { out.push(String(num)); num = null; lastPart = 0; } };
+    for (let i = 0; i < w.length; i++) {
+      const x = w[i];
+      if (x === "и" && num !== null && i + 1 < w.length && NUMW[w[i + 1]] !== undefined) continue;
+      const v = NUMW[x];
+      if (v !== undefined) {
+        const mag = v >= 100 ? 100 : v >= 20 ? 10 : 1;
+        if (num !== null && mag < lastPart && !(lastPart === 10 && v >= 10)) { num += v; lastPart = mag; continue; }
+        flush(); num = v; lastPart = mag; continue;
+      }
+      flush();
+      out.push(x);
+    }
+    flush();
+    let s = " " + out.join(" ") + " ";
+    s = s.replace(/\s(жилищен комплекс|комплекс)\s/g, " жк ")
+      .replace(/\sбулевард\s/g, " бул. ").replace(/\sулица\s/g, " ул. ").replace(/\sплощад\s/g, " пл. ")
+      .replace(/\sблок\s/g, " бл ").replace(/\sвход\s/g, " вх ")
+      .replace(/\s(номер|етаж\s+\d+|апартамент\s+\d+)\s/g, " ");
+    // „вх бе“ → „вх б“, „79 бе“ → „79б“
+    s = s.replace(/\sвх\s+(а|бе|ве|ге|де|е|же|зе|и|ка|ел|ем|ен|о|пе)(?=\s)/g, (m, l) => " вх " + LETW[l]);
+    s = s.replace(/(\d)\s+(а|бе|ве|ге|де)(?=\s)/g, (m, d, l) => d + LETW[l]);
+    return s.replace(/\s+/g, " ").trim();
+  }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, listening = false;
+  function micOff() { listening = false; $("mic").classList.remove("on"); }
+  if (SR) {
+    $("mic").hidden = false;
+    $("mic").onclick = () => {
+      if (listening && rec) { try { rec.stop(); } catch (e) {} return; }
+      try {
+        rec = new SR();
+        rec.lang = "bg-BG"; rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
+        let finalTxt = "";
+        rec.onresult = (ev) => {
+          let txt = "";
+          for (let i = 0; i < ev.results.length; i++) { txt += ev.results[i][0].transcript; if (ev.results[i].isFinal) finalTxt = txt; }
+          $("q").value = voiceNorm(txt);
+          runSearch2();
+        };
+        rec.onerror = (ev) => {
+          micOff();
+          const m = { "not-allowed": "Няма разрешение за микрофона – разреши го в настройките на браузъра.", "service-not-allowed": "Гласовото търсене не е разрешено тук – ползвай микрофона на клавиатурата.", "no-speech": "Не чух нищо – опитай пак.", network: "Гласовото търсене иска интернет.", "audio-capture": "Няма достъп до микрофона." };
+          toast2(m[ev.error] || "Гласовото търсене не успя (" + ev.error + ").");
+          if (ev.error === "service-not-allowed") $("mic").hidden = true;
+        };
+        rec.onend = () => {
+          micOff();
+          const v = $("q").value.trim();
+          if (!finalTxt || !v) return;
+          runSearch2();
+          if (last[0]) {
+            select2(last[0].b, parseQuery2(v).ent);
+            if (isMob()) { $("q").blur(); $("sel").scrollIntoView({ block: "start" }); }
+          }
+        };
+        rec.start();
+        listening = true; $("mic").classList.add("on");
+        toast2("Говори… напр. „дружба 2 блок 283“");
+      } catch (e) {
+        micOff();
+        toast2("Гласовото търсене не работи тук – ползвай микрофона на клавиатурата.");
+      }
+    };
+  }
   /* ---------- адреси (официален регистър на Столична община) ---------- */
   let REG = null, STREETS = [], REGB = [];
   const ROM = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8 };
