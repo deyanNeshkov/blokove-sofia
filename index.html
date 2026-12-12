@@ -99,7 +99,7 @@ textarea{font-size:12px;height:110px;font-family:ui-monospace,Menlo,monospace}
   <div id="helpBox" class="help">
     <p>Пиши както ти е удобно:</p>
     <p><code>младост 1 бл 79</code> · <code>мл1 79</code> · <code>люлин 7 707 вх б</code> · <code>хд 57а</code> · <code>дружба 2 бл. 283</code> · <code>цариградско шосе 125</code> · <code>ул. шипка 10</code> · <code>раковски 120</code> · само <code>79</code> показва всички блокове 79</p>
-    <p>🎤 Бутонът с микрофон търси с глас: кажи напр. „дружба 2 блок 283“ или „булевард витоша 15“.</p>
+    <p>🎤 Бутонът с микрофон търси с глас: кажи напр. „дружба 2 блок 283“ или „булевард витоша 15“. Може и с микрофона на клавиатурата – „блок осемдесет“, „вход бе“ и т.н. се разбират.</p>
     <p>Enter отваря първия резултат. С клик върху картата виждаш кой е най-близкият блок. При голямо приближение номерата на блоковете се изписват на картата.</p>
   </div>
   <h3>Ръчни корекции</h3>
@@ -302,7 +302,7 @@ let LAST_ROWS = null;
         if (ns < 0) continue;
         items.push({ b, s: ns + ps });
       }
-      if (!items.length && (q.qL || q.qR)) {
+      if (!items.length && q.qL) {
         for (const b of BL) {
           const P = PLACES.get(b.p);
           if (placeMatch2(P, q.qL, "") < 0) continue;
@@ -394,7 +394,14 @@ let LAST_ROWS = null;
       return;
     }
     $("helpBox").hidden = true;
-    const br = search2(v), ar = searchAddr(v);
+    const nv = voiceNorm(v);
+    const br = search2(nv);
+    let ar = searchAddr(nv);
+    if (nv !== low(v).replace(/\s+/g, " ")) {
+      // улици с числа в името („Три уши“, „Пет кладенци“): пробвай и оригинала, и само последното число с цифри
+      const good = (r) => r.items.length ? r.items[0].s + (r.items[0].approx ? -5 : 0) : -1e9;
+      for (const alt of [v, voiceNormTail(v)]) { const r2 = searchAddr(alt); if (good(r2) > good(ar)) ar = r2; }
+    }
     let bItems = br.items, aItems = ar.items;
     const far = bItems.length && bItems[0].far;
     const wantsBlock = /(^|\s)(бл\.?|блок)\s*\d/i.test(v) || /(^|\s)(ж\.?\s*к\.?|жк)(\s|$)/i.test(low(v));
@@ -635,7 +642,7 @@ let LAST_ROWS = null;
     const li = e.target.closest("li[data-i]");
     if (!li) return;
     const it = last[+li.dataset.i];
-    select2(it.b, parseQuery2($("q").value).ent);
+    select2(it.b, parseQuery2(voiceNorm($("q").value)).ent);
     if (isMob()) {
       $("q").blur();
       $("sel").scrollIntoView({ block: "start" });
@@ -652,7 +659,7 @@ let LAST_ROWS = null;
       e.preventDefault();
       runSearch2();
       if (last[act]) {
-        select2(last[act].b, parseQuery2($("q").value).ent);
+        select2(last[act].b, parseQuery2(voiceNorm($("q").value)).ent);
         if (isMob()) {
           $("q").blur();
           $("sel").scrollIntoView({ block: "start" });
@@ -764,10 +771,18 @@ let LAST_ROWS = null;
     s = s.replace(/(\d)\s+(а|бе|ве|ге|де)(?=\s)/g, (m, d, l) => d + LETW[l]);
     return s.replace(/\s+/g, " ").trim();
   }
+  function voiceNormTail(t) {
+    const w = String(t).toLowerCase().replace(/[,.!?;:]/g, " ").split(/\s+/).filter(Boolean);
+    let i = w.length;
+    while (i > 0 && (NUMW[w[i - 1]] !== undefined || w[i - 1] === "и")) i--;
+    if (i === w.length || i === 0) return t;
+    return w.slice(0, i).join(" ") + " " + voiceNorm(w.slice(i).join(" "));
+  }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null, listening = false;
   function micOff() { listening = false; $("mic").classList.remove("on"); }
-  if (SR) {
+  const iosApp = window.navigator.standalone === true;
+  if (SR && !iosApp) {
     $("mic").hidden = false;
     $("mic").onclick = () => {
       if (listening && rec) { try { rec.stop(); } catch (e) {} return; }
